@@ -1,11 +1,7 @@
-// ==================== xdrive SECURE SHARE - UNIQUE VISITOR TRACKING ====================
+// ==================== xDrive SECURE SHARE - READS FROM MAIN DB ====================
 
-// Main database URL (only for configuration)
-const MAIN_DB_URL = "https://db00-4775a-default-rtdb.europe-west1.firebasedatabase.app/";
-
-// Will be set after discovery
-let SHARE_DB_URL = null;
-let shareDB = null;
+// Main database URL — same DB used by auth-module and share-module
+const MAIN_DB_URL = "https://db00-4775a-default-rtdb.europe-west1.firebasedatabase.app";
 
 const urlParams = new URLSearchParams(window.location.search);
 const linkId = urlParams.get('id');
@@ -30,74 +26,50 @@ function getOrCreateVisitorId() {
 }
 
 function hasVisitorSeenLink(linkId) {
-    const seen = localStorage.getItem(`xdrive_seen_${linkId}`);
-    return seen === 'true';
+    return localStorage.getItem(`xdrive_seen_${linkId}`) === 'true';
 }
 
 function markVisitorSeenLink(linkId) {
     localStorage.setItem(`xdrive_seen_${linkId}`, 'true');
 }
 
-// ========== STEP 1: DISCOVER SHARE DATABASE URL FROM MAIN DATABASE ==========
-async function discoverShareDatabaseUrl() {
-    try {
-        console.log('Discovering share database URL from main database...');
-        const response = await fetch(`${MAIN_DB_URL}/shareURL/url.json`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        if (data) {
-            SHARE_DB_URL = data;
-            console.log('Share database URL discovered:', SHARE_DB_URL);
-            return SHARE_DB_URL;
-        } else {
-            throw new Error('No share database URL found in main database');
-        }
-    } catch (error) {
-        console.error('Error discovering share database URL:', error);
-        throw new Error('Unable to locate share database. Please try again later.');
-    }
-}
-
-// ========== STEP 2: ALL DATABASE OPERATIONS USE THE DISCOVERED SHARE DB ==========
+// ========== DATABASE HELPERS (MAIN DB) ==========
 async function getData(path) {
-    if (!SHARE_DB_URL) await discoverShareDatabaseUrl();
     try {
-        const response = await fetch(`${SHARE_DB_URL}/${path}.json`);
+        const response = await fetch(`${MAIN_DB_URL}/${path}.json`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return await response.json();
-    } catch (err) { 
-        console.error('Fetch error:', err); 
-        return null; 
+    } catch (err) {
+        console.error('Fetch error:', err);
+        return null;
     }
 }
 
 async function putData(path, data) {
-    if (!SHARE_DB_URL) await discoverShareDatabaseUrl();
     try {
-        const response = await fetch(`${SHARE_DB_URL}/${path}.json`, {
-            method: 'PUT', 
-            headers: { 'Content-Type': 'application/json' }, 
+        const response = await fetch(`${MAIN_DB_URL}/${path}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
         return response.ok;
-    } catch (err) { 
+    } catch (err) {
         console.error('Put error:', err);
-        return false; 
+        return false;
     }
 }
 
 async function patchData(path, data) {
-    if (!SHARE_DB_URL) await discoverShareDatabaseUrl();
     try {
-        const response = await fetch(`${SHARE_DB_URL}/${path}.json`, {
-            method: 'PATCH', 
-            headers: { 'Content-Type': 'application/json' }, 
+        const response = await fetch(`${MAIN_DB_URL}/${path}.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
         return response.ok;
-    } catch (err) { 
+    } catch (err) {
         console.error('Patch error:', err);
-        return false; 
+        return false;
     }
 }
 
@@ -123,12 +95,12 @@ async function incrementViews() {
         const currentViews = linkData.views || 0;
         const newViews = currentViews + 1;
         const success = await putData(`shareLinks/${linkId}/views`, newViews);
-        if (success) { 
-            linkData.views = newViews; 
-            viewIncremented = true; 
+        if (success) {
+            linkData.views = newViews;
+            viewIncremented = true;
         }
-    } catch (err) { 
-        console.error("View increment error:", err); 
+    } catch (err) {
+        console.error("View increment error:", err);
     }
 }
 
@@ -136,20 +108,20 @@ async function destroyViewOnceLink() {
     if (!linkData || !linkData.viewOnce || linkData.isDestroyed) return;
     try {
         const destroyed = await putData(`shareLinks/${linkId}/isDestroyed`, true);
-        if (destroyed) { 
-            linkData.isDestroyed = true; 
-            isDestroyed = true; 
+        if (destroyed) {
+            linkData.isDestroyed = true;
+            isDestroyed = true;
         }
-    } catch (err) { 
-        console.error("Destroy error:", err); 
+    } catch (err) {
+        console.error("Destroy error:", err);
     }
 }
 
 // Unified timer
 function startViewOnceCountdown(callback) {
-    let secondsLeft = (linkData.viewOnceSeconds && linkData.viewOnceSeconds >= 1 && linkData.viewOnceSeconds <= 60) 
+    let secondsLeft = (linkData.viewOnceSeconds && linkData.viewOnceSeconds >= 1 && linkData.viewOnceSeconds <= 60)
         ? linkData.viewOnceSeconds : 3;
-    
+
     countdownInterval = setInterval(() => {
         secondsLeft--;
         if (secondsLeft <= 0) {
@@ -165,9 +137,9 @@ function startViewOnceCountdown(callback) {
                     </div>
                 `;
                 const backBtn = document.getElementById('backToUnlockBtn');
-                if (backBtn) { 
-                    backBtn.disabled = true; 
-                    backBtn.style.opacity = '0.5'; 
+                if (backBtn) {
+                    backBtn.disabled = true;
+                    backBtn.style.opacity = '0.5';
                     backBtn.style.cursor = 'not-allowed';
                 }
             });
@@ -176,33 +148,33 @@ function startViewOnceCountdown(callback) {
     }, 1000);
 }
 
-// Build mixed content (text + photos) with unique visitor stats
+// Build mixed content (text + photos)
 function buildMixedHTML() {
     const title = linkData.title || 'Shared Content';
     const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword ? 
-        '<span class="badge-xdrive badge-password">Protected</span>' : 
-        '<span class="badge-xdrive badge-open">Open Access</span>';
-    
+    const accessBadge = linkData.hasPassword
+        ? '<span class="badge-xdrive badge-password">Protected</span>'
+        : '<span class="badge-xdrive badge-open">Open Access</span>';
+
     let html = `<div class="content-display-card">
         <div class="content-header">
             <div class="content-title"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(title)}</div>
             <div class="badge-group">${accessBadge} ${viewOnceBadge}</div>
         </div>`;
-    
+
     if (linkData.textContent && linkData.textContent.trim()) {
         html += `<div class="content-body-text">${escapeHtml(linkData.textContent).replace(/\n/g, '<br>')}</div>`;
     }
-    
+
     const photos = linkData.photos || [];
     if (photos.length > 0) {
         currentPhotos = photos;
         html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
         photos.forEach((photo, idx) => {
             const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
-            const watermarkHtml = linkData.watermarkText ? 
-                `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>` : 
-                imgHtml;
+            const watermarkHtml = linkData.watermarkText
+                ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
+                : imgHtml;
             const isWatermarked = linkData.watermarkText ? 'true' : 'false';
             html += `
                 <div class="photo-card-xdrive" data-photo-index="${idx}" data-watermarked="${isWatermarked}">
@@ -215,7 +187,7 @@ function buildMixedHTML() {
         });
         html += `</div>`;
     }
-    
+
     html += buildMetaFooter() + `</div>`;
     return html;
 }
@@ -223,9 +195,9 @@ function buildMixedHTML() {
 function buildTextHTML() {
     const title = linkData.title || 'Untitled';
     const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword ? 
-        '<span class="badge-xdrive badge-password">Protected</span>' : 
-        '<span class="badge-xdrive badge-open">Open Access</span>';
+    const accessBadge = linkData.hasPassword
+        ? '<span class="badge-xdrive badge-password">Protected</span>'
+        : '<span class="badge-xdrive badge-open">Open Access</span>';
     return `
         <div class="content-display-card">
             <div class="content-header">
@@ -242,12 +214,14 @@ function buildPhotoHTML() {
     const photos = linkData.photos || [];
     const title = linkData.title || 'Shared Photos';
     const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword ? 
-        '<span class="badge-xdrive badge-password">Protected</span>' : 
-        '<span class="badge-xdrive badge-open">Open</span>';
+    const accessBadge = linkData.hasPassword
+        ? '<span class="badge-xdrive badge-password">Protected</span>'
+        : '<span class="badge-xdrive badge-open">Open</span>';
+
     if (!photos.length) {
         return `<div class="content-display-card"><div class="content-header"><div class="content-title">${escapeHtml(title)}</div><div class="badge-group">${accessBadge} ${viewOnceBadge}</div></div><div class="content-body-text">No photos available in this share.</div>${buildMetaFooter()}</div>`;
     }
+
     currentPhotos = photos;
     let galleryHTML = `<div class="content-display-card">
         <div class="content-header">
@@ -255,11 +229,12 @@ function buildPhotoHTML() {
             <div class="badge-group"><span class="badge-xdrive badge-photos">${photos.length} photo${photos.length !== 1 ? 's' : ''}</span>${accessBadge}${viewOnceBadge}</div>
         </div>
         <div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
+
     photos.forEach((photo, idx) => {
         const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
-        const watermarkHtml = linkData.watermarkText ? 
-            `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>` : 
-            imgHtml;
+        const watermarkHtml = linkData.watermarkText
+            ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
+            : imgHtml;
         const isWatermarked = linkData.watermarkText ? 'true' : 'false';
         galleryHTML += `
             <div class="photo-card-xdrive" data-photo-index="${idx}" data-watermarked="${isWatermarked}">
@@ -270,6 +245,7 @@ function buildPhotoHTML() {
             </div>
         `;
     });
+
     galleryHTML += `</div>${buildMetaFooter()}</div>`;
     return galleryHTML;
 }
@@ -284,17 +260,16 @@ function buildMetaFooter() {
     return meta;
 }
 
-// Core display logic with unique visitor increment
+// Core display logic
 async function displayContent() {
     if (isContentDisplayed) return;
     try {
         await incrementViews();
-        
-        const visitorId = getOrCreateVisitorId();
+
         if (!hasVisitorSeenLink(linkId)) {
             await incrementUniqueVisitor(linkId);
         }
-        
+
         const contentDisplayDiv = document.getElementById('contentDisplay');
         const contentType = linkData.type || 'text';
         let html = '';
@@ -310,31 +285,32 @@ async function displayContent() {
         document.getElementById('contentSection').style.display = 'block';
         isContentDisplayed = true;
         if (document.getElementById('passwordInput')) document.getElementById('passwordInput').value = '';
-        
+
         if ((contentType === 'mixed' && linkData.photos && linkData.photos.length) || contentType === 'photos') {
             attachPhotoEvents();
         }
-        
+
         if (linkData.viewOnce && !linkData.isDestroyed) {
             startViewOnceCountdown();
         }
-    } catch (err) { 
-        console.error(err); 
-        showError(`Display error: ${err.message}`); 
+    } catch (err) {
+        console.error(err);
+        showError(`Display error: ${err.message}`);
     }
 }
 
 function attachPhotoEvents() {
     const gallery = document.getElementById('photoGalleryGrid');
     if (!gallery) return;
+
     document.querySelectorAll('.photo-card-xdrive').forEach(card => {
-        card.addEventListener('click', (e) => {
-            // If watermarked, do nothing (unclickable)
+        card.addEventListener('click', () => {
             if (card.dataset.watermarked === 'true') return;
             const idx = parseInt(card.getAttribute('data-photo-index'));
             if (!isNaN(idx)) openPhotoModal(idx);
         });
     });
+
     const modal = document.getElementById('photoModal');
     const prevBtn = document.getElementById('prevPhotoBtn');
     const nextBtn = document.getElementById('nextPhotoBtn');
@@ -352,22 +328,24 @@ function attachPhotoEvents() {
 
 function openPhotoModal(idx) {
     if (!currentPhotos.length) return;
-    currentPhotoIndex = Math.min(Math.max(0, idx), currentPhotos.length-1);
+    currentPhotoIndex = Math.min(Math.max(0, idx), currentPhotos.length - 1);
     const photo = currentPhotos[currentPhotoIndex];
     document.getElementById('modalImage').src = photo.url;
-    document.getElementById('photoCounter').textContent = `${currentPhotoIndex+1} / ${currentPhotos.length}`;
+    document.getElementById('photoCounter').textContent = `${currentPhotoIndex + 1} / ${currentPhotos.length}`;
     document.getElementById('photoModal').classList.add('active');
     document.body.style.overflow = 'hidden';
 }
+
 function navigatePhoto(d) {
-    let newIdx = currentPhotoIndex + d;
+    const newIdx = currentPhotoIndex + d;
     if (newIdx >= 0 && newIdx < currentPhotos.length) {
         currentPhotoIndex = newIdx;
         const photo = currentPhotos[currentPhotoIndex];
         document.getElementById('modalImage').src = photo.url;
-        document.getElementById('photoCounter').textContent = `${currentPhotoIndex+1} / ${currentPhotos.length}`;
+        document.getElementById('photoCounter').textContent = `${currentPhotoIndex + 1} / ${currentPhotos.length}`;
     }
 }
+
 function closePhotoModal() {
     document.getElementById('photoModal').classList.remove('active');
     document.body.style.overflow = '';
@@ -384,13 +362,14 @@ function resetToUnlock() {
     errorDiv.style.display = 'none'; errorDiv.textContent = '';
     isContentDisplayed = false; isDestroyed = false;
     closePhotoModal();
+
     if (linkData && linkData.viewOnce && linkData.isDestroyed) {
         showError('This link has been destroyed (View Once mode already consumed).', true);
         document.getElementById('unlockSection').style.display = 'none';
         document.getElementById('contentSection').style.display = 'block';
         document.getElementById('contentDisplay').innerHTML = `<div class="destroyed-message"><i class="fa-regular fa-triangle-exclamation"></i><h3>Content Destroyed</h3><p>View Once content already viewed & destroyed.</p></div>`;
         const backBtn = document.getElementById('backToUnlockBtn');
-        if(backBtn) backBtn.disabled = true;
+        if (backBtn) backBtn.disabled = true;
         return;
     }
     if (linkData) showAccessMessage();
@@ -419,13 +398,13 @@ function isLinkAccessible(data) {
 // ========== LOAD LINK ==========
 async function loadLink() {
     if (!linkId) { showError('Invalid link: missing content ID.', true); return; }
+
     document.getElementById('loading').style.display = 'block';
     try {
-        await discoverShareDatabaseUrl();
         linkData = await getData(`shareLinks/${linkId}`);
-        if (!linkData) { 
-            showError('Link not found or has been deleted.', true); 
-            return; 
+        if (!linkData) {
+            showError('Link not found or has been deleted.', true);
+            return;
         }
 
         if (!isLinkAccessible(linkData)) {
@@ -439,58 +418,58 @@ async function loadLink() {
             document.getElementById('loading').style.display = 'none';
             return;
         }
+
         document.getElementById('loading').style.display = 'none';
         document.getElementById('unlockSection').style.display = 'block';
         showAccessMessage();
-    } catch (err) { 
+    } catch (err) {
         console.error('Load error:', err);
         showError(`Unable to load content: ${err.message}`, true);
-    } finally { 
-        document.getElementById('loading').style.display = 'none'; 
+    } finally {
+        document.getElementById('loading').style.display = 'none';
     }
 }
 
-async function viewOpenContent() { 
-    if(isContentDisplayed) return; 
-    document.getElementById('loading').style.display='block'; 
-    try{ 
-        await displayContent(); 
-    } catch(e){ 
-        showError(e.message); 
-    } finally{ 
-        document.getElementById('loading').style.display='none'; 
-    } 
+async function viewOpenContent() {
+    if (isContentDisplayed) return;
+    document.getElementById('loading').style.display = 'block';
+    try {
+        await displayContent();
+    } catch (e) {
+        showError(e.message);
+    } finally {
+        document.getElementById('loading').style.display = 'none';
+    }
 }
 
 // ========== UNLOCK WITH PLAIN TEXT PASSWORD ==========
 async function verifyAndUnlock() {
-    if(isContentDisplayed) return;
+    if (isContentDisplayed) return;
     if (!linkData.hasPassword) {
-        // If no password, just display (should not happen if button hidden, but safety)
         await displayContent();
         return;
     }
     const pwd = document.getElementById('passwordInput').value;
-    if(!pwd){ showError('Please enter the password.'); return; }
-    document.getElementById('loading').style.display='block'; 
-    document.getElementById('unlockBtn').disabled=true;
-    try{
-        // Compare plain text password directly
-        if(pwd === linkData.password){ 
-            await displayContent(); 
-        } else { 
-            showError('Incorrect password. Try again.'); 
-            document.getElementById('passwordInput').value=''; 
+    if (!pwd) { showError('Please enter the password.'); return; }
+
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('unlockBtn').disabled = true;
+    try {
+        if (pwd === linkData.password) {
+            await displayContent();
+        } else {
+            showError('Incorrect password. Try again.');
+            document.getElementById('passwordInput').value = '';
         }
-    } catch(e){ 
-        showError(`Error: ${e.message}`); 
-    } finally { 
-        document.getElementById('loading').style.display='none'; 
-        document.getElementById('unlockBtn').disabled=false; 
+    } catch (e) {
+        showError(`Error: ${e.message}`);
+    } finally {
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('unlockBtn').disabled = false;
     }
 }
 
-// (Optional) hash function – kept for potential other uses, but NOT used for password verification.
+// (Optional) hash function — kept but not used for password verification
 async function hashPassword(password) {
     const encoder = new TextEncoder();
     const data = encoder.encode(password);
@@ -499,26 +478,24 @@ async function hashPassword(password) {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function showError(msg, fatal=false){ 
-    const errDiv=document.getElementById('errorMessage'); 
-    errDiv.textContent=msg; 
-    errDiv.style.display='block'; 
-    if(fatal){ 
-        const btn=document.getElementById('unlockBtn'); 
-        if(btn)btn.disabled=true; 
-        const viewBtn=document.getElementById('viewOpenContentBtn'); 
-        if(viewBtn)viewBtn.disabled=true; 
-    } 
-    setTimeout(()=>{ 
-        errDiv.style.display='none'; 
-    },5000); 
+function showError(msg, fatal = false) {
+    const errDiv = document.getElementById('errorMessage');
+    errDiv.textContent = msg;
+    errDiv.style.display = 'block';
+    if (fatal) {
+        const btn = document.getElementById('unlockBtn');
+        if (btn) btn.disabled = true;
+        const viewBtn = document.getElementById('viewOpenContentBtn');
+        if (viewBtn) viewBtn.disabled = true;
+    }
+    setTimeout(() => { errDiv.style.display = 'none'; }, 5000);
 }
 
-function escapeHtml(t){ 
-    if(!t) return ''; 
-    const div=document.createElement('div'); 
-    div.textContent=t; 
-    return div.innerHTML; 
+function escapeHtml(t) {
+    if (!t) return '';
+    const div = document.createElement('div');
+    div.textContent = t;
+    return div.innerHTML;
 }
 
 async function shareCurrentLink() {
@@ -526,7 +503,7 @@ async function shareCurrentLink() {
     const title = linkData?.title || 'xDrive Shared Content';
     if (navigator.share) {
         try {
-            await navigator.share({ title: title, text: 'Check out this shared content on xdrive!', url: currentUrl });
+            await navigator.share({ title, text: 'Check out this shared content on xDrive!', url: currentUrl });
             showTemporaryMessage('Sharing...', 'success');
         } catch (error) {
             if (error.name !== 'AbortError') {
@@ -552,16 +529,17 @@ async function fallbackCopyLink(url) {
 function showTemporaryMessage(msg, type = 'info') {
     const existingMsg = document.getElementById('tempShareMsg');
     if (existingMsg) existingMsg.remove();
+
     const msgDiv = document.createElement('div');
     msgDiv.id = 'tempShareMsg';
     msgDiv.className = `temp-message ${type}`;
-    
-    let iconClass = '';
+
+    let iconClass = 'fa-regular fa-circle-exclamation';
     if (type === 'success') iconClass = 'fa-regular fa-circle-check';
     else if (type === 'info') iconClass = 'fa-regular fa-circle-info';
-    else iconClass = 'fa-regular fa-circle-exclamation';
-    
+
     msgDiv.innerHTML = `<i class="${iconClass}"></i> ${msg}`;
+
     const buttonGroup = document.querySelector('.button-group');
     if (buttonGroup) {
         buttonGroup.parentNode.insertBefore(msgDiv, buttonGroup.nextSibling);
@@ -571,13 +549,14 @@ function showTemporaryMessage(msg, type = 'info') {
 
 function setupApkDownload() {
     const apkLink = document.getElementById('apkDownloadLink');
+    if (!apkLink) return;
     apkLink.href = 'xDrive.apk';
     apkLink.download = 'xDrive.apk';
 }
 
 // Event binding
 document.getElementById('unlockBtn')?.addEventListener('click', verifyAndUnlock);
-document.getElementById('passwordInput')?.addEventListener('keypress', (e) => { if(e.key === 'Enter') verifyAndUnlock(); });
+document.getElementById('passwordInput')?.addEventListener('keypress', (e) => { if (e.key === 'Enter') verifyAndUnlock(); });
 document.getElementById('viewOpenContentBtn')?.addEventListener('click', viewOpenContent);
 document.getElementById('backToUnlockBtn')?.addEventListener('click', resetToUnlock);
 document.getElementById('shareLinkBtn')?.addEventListener('click', shareCurrentLink);
