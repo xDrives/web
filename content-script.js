@@ -1,7 +1,7 @@
 // ==================== xdrive SECURE SHARE - UNIQUE VISITOR TRACKING ====================
 
 // Main database URL (only for configuration)
-const MAIN_DB_URL = "https://admin-efcf4-default-rtdb.europe-west1.firebasedatabase.app/";
+const MAIN_DB_URL = "https://db00-4775a-default-rtdb.europe-west1.firebasedatabase.app/";
 
 // Will be set after discovery
 let SHARE_DB_URL = null;
