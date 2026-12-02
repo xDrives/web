@@ -171,6 +171,7 @@ function buildMixedHTML() {
         currentPhotos = photos;
         html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
         photos.forEach((photo, idx) => {
+            const imgSrc = photo.dataUrl || photo.url;
             const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
             const watermarkHtml = linkData.watermarkText
                 ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
@@ -231,6 +232,7 @@ function buildPhotoHTML() {
         <div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
 
     photos.forEach((photo, idx) => {
+        const imgSrc = photo.dataUrl || photo.url;
         const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
         const watermarkHtml = linkData.watermarkText
             ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
