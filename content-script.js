@@ -14,8 +14,6 @@ let currentPhotos = [];
 let countdownInterval = null;
 let isContentDisplayed = false;
 let isDestroyed = false;
-let countdownInterval = null;          // existing (view-once)
-let expirationInterval = null;         // NEW (expiration countdown)
 
 // ========== UNIQUE VISITOR HELPERS ==========
 function getOrCreateVisitorId() {
@@ -130,7 +128,6 @@ function startViewOnceCountdown(callback) {
             clearInterval(countdownInterval);
             destroyViewOnceLink().then(() => {
                 const mainDisplayDiv = document.getElementById('contentDisplay');
-                if (expirationInterval) { clearInterval(expirationInterval); expirationInterval = null; }
                 mainDisplayDiv.innerHTML = `
                     <div class="destroyed-message">
                         <i class="fa-regular fa-trash-can"></i>
@@ -149,109 +146,6 @@ function startViewOnceCountdown(callback) {
             if (callback) callback();
         }
     }, 1000);
-}
-
-// Live countdown for duration-mode links. Ticks every second.
-// When it hits zero the page swaps to an "Expired" lock screen automatically.
-function startExpirationCountdown() {
-    if (expirationInterval) { clearInterval(expirationInterval); expirationInterval = null; }
-
-    if (!linkData || !linkData.expiration) return;
-    if ((linkData.expirationMode || 'datetime') !== 'duration') return;
-
-    const expTime = new Date(linkData.expiration).getTime();
-    if (!Number.isFinite(expTime)) return;
-    if (expTime <= Date.now()) { handleLiveExpiration(); return; }
-
-    const tick = () => {
-        const valueEl = document.querySelector('#expirationCountdown .countdown-value');
-        if (!valueEl) return;
-        const remaining = expTime - Date.now();
-        if (remaining <= 0) {
-            clearInterval(expirationInterval);
-            expirationInterval = null;
-            handleLiveExpiration();
-            return;
-        }
-        valueEl.textContent = formatRemainingTime(remaining);
-    };
-
-    tick();
-    expirationInterval = setInterval(tick, 1000);
-}
-
-// Swap the displayed content for a lock screen when the link expires mid-view.
-function handleLiveExpiration() {
-    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
-
-    const display = document.getElementById('contentDisplay');
-    if (!display) return;
-
-    display.innerHTML = `
-        <div class="destroyed-message">
-            <i class="fa-solid fa-clock"></i>
-            <h3 style="margin-bottom: 12px; font-weight: 600;">Link Expired</h3>
-            <p style="font-size:0.85rem;">The expiration time for this link has been reached.
-               Its content is no longer accessible.</p>
-        </div>
-    `;
-
-    const backBtn = document.getElementById('backToUnlockBtn');
-    if (backBtn) {
-        backBtn.disabled = true;
-        backBtn.style.opacity = '0.5';
-        backBtn.style.cursor = 'not-allowed';
-    }
-
-    isDestroyed = true;
-}
-
-// Format a millisecond delta as "2d 4h 12m 30s" (omits zero leading units).
-function formatRemainingTime(ms) {
-    if (ms <= 0) return '0s';
-    const d = Math.floor(ms / 86400000);
-    const h = Math.floor((ms % 86400000) / 3600000);
-    const m = Math.floor((ms % 3600000) / 60000);
-    const s = Math.floor((ms % 60000) / 1000);
-    const parts = [];
-    if (d > 0) parts.push(`${d}d`);
-    if (h > 0) parts.push(`${h}h`);
-    if (m > 0) parts.push(`${m}m`);
-    if (s > 0 || parts.length === 0) parts.push(`${s}s`);
-    return parts.join(' ');
-}
-
-// Build the expiration element for the meta footer.
-//  - duration mode  → live countdown ("Expires in 2d 4h 12m")
-//  - datetime mode  → static timestamp (unchanged UX)
-//  - already expired → red "Expired" badge
-function buildExpirationHTML() {
-    if (!linkData || !linkData.expiration) return '';
-
-    const expTime = new Date(linkData.expiration).getTime();
-    const remaining = expTime - Date.now();
-
-    if (remaining <= 0) {
-        return `<span class="expiration-badge expired">
-                    <i class="fa-solid fa-clock"></i> Expired
-                </span>`;
-    }
-
-    const mode = linkData.expirationMode || 'datetime';
-
-    if (mode === 'duration') {
-        return `<span id="expirationCountdown" class="expiration-badge"
-                      data-expires="${expTime}">
-                    <i class="fa-solid fa-hourglass-half"></i>
-                    Expires in <span class="countdown-value">${formatRemainingTime(remaining)}</span>
-                </span>`;
-    }
-
-    // datetime mode
-    return `<span class="expiration-badge">
-                <i class="fa-regular fa-calendar"></i>
-                Expires: ${new Date(linkData.expiration).toLocaleString()}
-            </span>`;
 }
 
 // Build mixed content (text + photos)
@@ -361,9 +255,8 @@ function buildPhotoHTML() {
 function buildMetaFooter() {
     const views = linkData.views || 0;
     const unique = linkData.uniqueVisitors || 0;
-
     let meta = `<div class="meta-footer">`;
-    meta += buildExpirationHTML();
+    if (linkData.expiration) meta += `<span>Expires: ${new Date(linkData.expiration).toLocaleString()}</span>`;
     meta += `<span>Viewed ${views} time${views !== 1 ? 's' : ''} · ${unique} unique visitor${unique !== 1 ? 's' : ''}</span>`;
     meta += `</div>`;
     return meta;
@@ -402,9 +295,6 @@ async function displayContent() {
         if (linkData.viewOnce && !linkData.isDestroyed) {
             startViewOnceCountdown();
         }
-
-        // NEW: start the expiration countdown (no-op for datetime mode)
-        startExpirationCountdown();
     } catch (err) {
         console.error(err);
         showError(`Display error: ${err.message}`);
@@ -465,7 +355,6 @@ function closePhotoModal() {
 
 function resetToUnlock() {
     if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
-    if (expirationInterval) { clearInterval(expirationInterval); expirationInterval = null; }
     document.getElementById('contentDisplay').innerHTML = '';
     document.getElementById('contentSection').style.display = 'none';
     document.getElementById('unlockSection').style.display = 'block';
