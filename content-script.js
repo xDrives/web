@@ -75,6 +75,20 @@ async function patchData(path, data) {
 
 async function incrementUniqueVisitor(linkId) {
     if (uniqueIncrementedForThisUser) return;
+    if (hasVisitorSeenLink(linkId)) return;
+
+    // Final guard against the limit — re-read fresh value
+    if (linkData.maxUniqueViewers) {
+        const fresh = await getData(`shareLinks/${linkId}/uniqueVisitors`);
+        const current = (typeof fresh === 'number')
+            ? fresh
+            : (linkData.uniqueVisitors || 0);
+        if (current >= linkData.maxUniqueViewers) {
+            linkData.uniqueVisitors = current;
+            throw new Error('VIEWER_LIMIT_REACHED');
+        }
+    }
+
     try {
         const currentUnique = linkData.uniqueVisitors || 0;
         const newUnique = currentUnique + 1;
@@ -86,6 +100,7 @@ async function incrementUniqueVisitor(linkId) {
         }
     } catch (err) {
         console.error("Unique visitor increment error:", err);
+        throw err;
     }
 }
 
@@ -266,11 +281,18 @@ function buildMetaFooter() {
 async function displayContent() {
     if (isContentDisplayed) return;
     try {
-        await incrementViews();
-
-        if (!hasVisitorSeenLink(linkId)) {
+        // Unique-visitor gate — must run before incrementing views
+        try {
             await incrementUniqueVisitor(linkId);
+        } catch (err) {
+            if (err.message === 'VIEWER_LIMIT_REACHED') {
+                showViewerLimitReached();
+                return;
+            }
+            throw err;
         }
+
+        await incrementViews();
 
         const contentDisplayDiv = document.getElementById('contentDisplay');
         const contentType = linkData.type || 'text';
@@ -421,6 +443,13 @@ async function loadLink() {
             return;
         }
 
+        // NEW: block new viewers if the unique-viewer cap has been reached
+        const limitOk = await checkViewerLimit();
+        if (!limitOk) {
+            showViewerLimitReached();
+            return;
+        }
+
         document.getElementById('loading').style.display = 'none';
         document.getElementById('unlockSection').style.display = 'block';
         showAccessMessage();
@@ -491,6 +520,43 @@ function showError(msg, fatal = false) {
         if (viewBtn) viewBtn.disabled = true;
     }
     setTimeout(() => { errDiv.style.display = 'none'; }, 5000);
+}
+
+// ========== VIEWER LIMIT ==========
+function showViewerLimitReached() {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('unlockSection').style.display = 'none';
+    document.getElementById('contentSection').style.display = 'block';
+    document.getElementById('contentDisplay').innerHTML = `
+        <div class="destroyed-message">
+            <i class="fa-solid fa-users-slash"></i>
+            <h3 style="margin-bottom: 12px; font-weight: 600;">Viewer Limit Reached</h3>
+            <p style="font-size:0.85rem;">
+                This content has reached the maximum number of unique viewers
+                allowed by the creator.
+            </p>
+            <p style="font-size:0.75rem; margin-top:12px; opacity:0.7;">
+                The secure link is no longer accepting new viewers.
+            </p>
+        </div>`;
+}
+
+async function checkViewerLimit() {
+    if (!linkData || !linkData.maxUniqueViewers) return true;
+    // Already counted for this visitor → keep access
+    if (hasVisitorSeenLink(linkId)) return true;
+    // Fast local check
+    if ((linkData.uniqueVisitors || 0) >= linkData.maxUniqueViewers) return false;
+    // Fresh read to reduce race window
+    const fresh = await getData(`shareLinks/${linkId}/uniqueVisitors`);
+    const current = (typeof fresh === 'number')
+        ? fresh
+        : (linkData.uniqueVisitors || 0);
+    if (current >= linkData.maxUniqueViewers) {
+        linkData.uniqueVisitors = current;
+        return false;
+    }
+    return true;
 }
 
 function escapeHtml(t) {
