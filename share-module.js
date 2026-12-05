@@ -985,7 +985,7 @@ async renderLinksList() {
         else if (hasPhotos)       { contentTypeLabel = 'Photo';        contentTypeIcon = 'fa-image';       }
 
         if (photoCount > 1) {
-            contentTypeLabel += ` (${photoCount})`;
+            contentTypeLabel += `(${photoCount})`;
         }
 
         // Tint tokens (mirrors credential preview card)
@@ -1050,33 +1050,33 @@ async renderLinksList() {
                     style="border: 1px solid ${cellBorder}; background: ${cellBg}; border-radius: 0 0 4px 4px; overflow: hidden;">
 
                     <!-- Type (left) -->
+                    <div class="link-preview-field link-preview-field-right">
+                        <i class="fas fa-calendar-alt" style="color: ${textColor};"></i>
+                        <span class="link-field-label" style="color: ${textColor};">Created:</span>
+                        <span class="link-field-value" style="color: ${textColor};">${createdDate}</span>
+                    </div>       
+
+                    <!-- Created (right) -->
                     <div class="link-preview-field link-preview-field-left">
                         <i class="fas ${contentTypeIcon}" style="color:${textColor};"></i>
                         <span class="link-field-label" style="color: ${textColor};">Type:</span>
                         <span class="link-field-value" style="color: ${textColor};">${contentTypeLabel}</span>
                     </div>
 
-                    <!-- Created (right) -->
-                    <div class="link-preview-field link-preview-field-right">
-                        <i class="fas fa-calendar-alt" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Created:</span>
-                        <span class="link-field-value" style="color: ${textColor};">${createdDate}</span>
-                    </div>
-
                     <!-- Views (left) -->
-                    <div class="link-preview-field link-preview-field-left">
-                        <i class="fas fa-eye" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Views:</span>
-                        <span class="link-field-value" style="color: ${textColor};">${link.views || 0}</span>
-                    </div>
-
-                    <!-- Expires (right) -->
                     <div class="link-preview-field link-preview-field-right">
                         <i class="fas fa-clock" style="color: ${textColor};"></i>
                         <span class="link-field-label" style="color: ${textColor};">Expires:</span>
                         <span class="link-field-value" style="color: ${isExpired ? 'var(--danger)' : textColor};">${expirationDisplay}</span>
                     </div>
 
+                    <!-- Expires (right) -->
+                    <div class="link-preview-field link-preview-field-left">
+                        <i class="fas fa-eye" style="color: ${textColor};"></i>
+                        <span class="link-field-label" style="color: ${textColor};">Views:</span>
+                        <span class="link-field-value" style="color: ${textColor};">${link.views || 0}</span>
+                    </div>
+                    
                     <!-- Features (full-width) -->
                     <div class="link-preview-field link-preview-field-full" style="border-top: 1px solid ${cellBorder};">
                         <i class="fas fa-tags" style="color: ${textColor};"></i>
