@@ -864,7 +864,7 @@ class ShareModule {
                                             <i class="fas fa-link"></i> Create Share Link
                                         </button>
                                         <button type="button" class="btn btn-secondary" id="clearFormBtn">
-                                            <i class="fas fa-times"></i> Clear
+                                            <i class="fas fa-times"></i> Cancel
                                         </button>
                                     </div>
                                 </form>
@@ -965,7 +965,7 @@ async renderLinksList() {
         const isInactive  = isPending || isExpired || isDestroyed;
         const secureUrl   = this.buildShareUrl(link.id);
 
-        const createdDate = new Date(link.createdAt).toLocaleDateString();
+        const createdDate = `${new Date(link.createdAt).toLocaleDateString()} ${new Date(link.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
         let expirationDisplay = 'Never';
         if (link.expiration) {
             const expDate = new Date(link.expiration);
@@ -989,9 +989,9 @@ async renderLinksList() {
         }
 
         // Tint tokens (mirrors credential preview card)
-        const headerBg     = isInactive ? 'rgba(239,68,68,0.05)' : 'rgba(255,255,255,0.04)';
+        const headerBg     = isInactive ? 'rgba(239, 68, 68, 0.1)' : 'rgba(33, 158, 188, 0.06);';
         const headerBorder = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.1)';
-        const cellBg       = isInactive ? 'rgba(239,68,68,0.05)' : 'rgba(255,255,255,0.04)';
+        const cellBg       = isInactive ? 'rgba(239,68,68,0.05)' : 'rgba(255,255,255,0.02)';
         const cellBorder   = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.06)';
         const textColor    = isInactive ? 'var(--danger)'        : 'var(--f-label)';
 
