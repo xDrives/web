@@ -2357,7 +2357,7 @@ input[type="datetime-local"].form-input {
 /* Grid parent handles the outer border + background */
 .link-preview-grid {
     display: grid;
-    grid-template-columns: 1fr 1.2fr;
+    grid-template-columns: 1fr 1.1fr;
     gap: 0;
 }
 
