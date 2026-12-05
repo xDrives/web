@@ -242,50 +242,12 @@
     align-items: center;
     gap: 4px;
     padding: 3px 10px;
-    border-radius: 20px;
     font-size: 0.6rem;
     font-weight: 500;
 }
 
 .link-badge .fas {
     font-size: 12px;
-}
-
-/* Badge color variants */
-.badge-password {
-    background: rgba(245, 158, 11, 0.15);
-    color: var(--warning);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.badge-viewonce {
-    background: rgba(236, 72, 153, 0.15);
-    color: #f472b6;
-    border: 1px solid rgba(236, 72, 153, 0.3);
-}
-
-.badge-destroyed {
-    background: rgba(100, 100, 100, 0.15);
-    color: #9ca3af;
-    border: 1px solid rgba(100, 100, 100, 0.3);
-}
-
-.badge-expired {
-    background: rgba(158, 43, 43, 0.15);
-    color: var(--danger);
-    border: 1px solid rgba(158, 43, 43, 0.3);
-}
-
-.badge-pending {
-    background: rgba(245, 11, 11, 0.15);
-    color: var(--danger);
-    border: 1px solid rgba(245, 11, 11, 0.3);
-}
-
-.badge-active {
-    background: rgba(76, 133, 119, 0.15);
-    color: var(--success);
-    border: 1px solid rgba(76, 133, 119, 0.3);
 }
 
 /* ========== LINK RESULT SECTION STYLES ========== */
@@ -798,20 +760,6 @@
     margin-top: 4px;
     padding-left: 12px;
     font-size: 0.65rem;
-}
-
-/* Badge for View Once links */
-.badge-viewonce {
-    background: rgba(245, 158, 11, 0.15);
-    color: var(--warning);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.badge-destroyed {
-    background: rgba(100, 100, 100, 0.15);
-    color: #9ca3af;
-    border: 1px solid rgba(100, 100, 100, 0.3);
-    text-decoration: line-through;
 }
 
 /* Warning Text */
@@ -1526,6 +1474,8 @@ input:checked + .toggle-slider::before {
     opacity: 0.5;
     pointer-events: none;
     display: flex;
+    background-color: transparent;
+    border: none;
     align-items: center;
 }
 
@@ -1681,20 +1631,6 @@ input:checked + .toggle-slider::before {
     display: flex;
     align-items: center;
     gap: 6px;
-}
-
-.warning-text {
-    background: rgba(245, 158, 11, 0.1);
-    border-left: 3px solid var(--warning);
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--warning);
-    margin-top: 8px;
-}
-
-.warning-text strong {
-    color: var(--warning);
 }
 
 
@@ -1924,16 +1860,10 @@ input:checked + .toggle-slider::before {
     gap: 12px;
 }
 
-.delete-confirm .warning-text {
-    background: transparent;
-    border-left: none;
-    padding: 0;
-    margin: 0;
-}
-
 .delete-buttons {
     display: flex;
     gap: 10px;
+    margin-top: 6px;
     flex-wrap: wrap;
 }
 
@@ -2215,4 +2145,267 @@ input:checked + .toggle-slider::before {
 #sharedWithMeContainer .link-card .btn-icon.share-link-btn,
 #sharedWithMeContainer .link-card .btn-icon.copy-link-btn {
     display: flex !important;
+}
+
+
+
+
+/* ========== 18. PHOTO UPLOAD ========== */
+#uploadPhotosBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#uploadPhotosBtn .fa-spin {
+    animation: shareSpin 1s linear infinite;
+}
+
+.share-photo-card.selected[data-source="upload"] .share-photo-thumbnail::after {
+    /* tiny visual marker for uploaded photos (optional) */
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px rgba(33, 158, 188, 0.25);
+}
+
+/* Make the share section toggle blend into its card */
+.section-card > .section-option.share-section-toggle {
+    border-radius: var(--radius-md);
+    margin: 0;
+}
+.section-card > .section-option.share-section-toggle:hover {
+    background: rgba(59, 130, 246, 0.06);
+}
+.section-card > .section-option-container.section-card-content {
+    border-top: 1px solid var(--border);
+    padding: 14px;
+}
+
+
+
+
+
+
+/* Hide the browser's built-in calendar icon on datetime-local inputs */
+input[type="datetime-local"].form-input::-webkit-calendar-picker-indicator,
+.expiration-input::-webkit-calendar-picker-indicator {
+    display: none !important;
+    -webkit-appearance: none;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    padding: 0;
+    margin: 0;
+    pointer-events: none;
+}
+
+/* Firefox / Safari fallbacks */
+input[type="datetime-local"].form-input {
+    -webkit-appearance: none;
+    -moz-appearance: textfield;
+    appearance: none;
+}
+
+/* Make the custom icon clickable */
+.expiration-input-wrapper .expiration-input-icon {
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    transition: color 0.15s ease, transform 0.15s ease;
+}
+.expiration-input-wrapper .expiration-input-icon:hover {
+    color: var(--primary);
+}
+.expiration-input-wrapper .expiration-input-icon:active {
+    transform: scale(0.92);
+}
+
+
+
+
+
+
+
+
+
+
+
+/* ============================================================
+   LINK PREVIEW CARD — mirrors credential-manager preview card
+   ============================================================ */
+
+.link-preview-card {
+    padding: 2px 0;
+    margin-bottom: 8px;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    font-size: 0.8rem;
+}
+
+/* ----- Header bar ----- */
+.link-preview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 2px;
+    padding: 4px 6px;
+    border-radius: 4px 4px 0 0;
+}
+
+.link-preview-title-section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.link-preview-number {
+    font-weight: 700;
+    font-size: 0.75rem;
+    padding: 0 4px;
+    flex-shrink: 0;
+}
+
+.link-preview-service {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 4px;
+    min-width: 0;
+}
+
+.link-preview-service .fas { font-size: 0.75rem; flex-shrink: 0; }
+
+.link-preview-service span {
+    font-weight: 600;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 200px;
+}
+
+/* ----- Status pill ----- */
+.link-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.75rem;
+}
+
+.link-status-pill .fas { font-size: 0.75rem; }
+
+.link-status-pending   { color: var(--danger); }
+.link-status-expired   { color: var(--danger); }
+.link-status-destroyed { color: var(--danger); opacity: 0.5; }
+
+/* ----- Header actions ----- */
+.link-preview-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.link-action-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: background 0.15s;
+}
+
+.link-action-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.link-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.link-action-btn .fas { font-size: 0.75rem; }
+
+/* ----- Delete confirmation ----- */
+.link-preview-delete {
+    grid-column: 1 / -1;
+    padding: 8px;
+}
+
+/* ----- New badge variants ----- */
+
+
+
+
+
+
+
+/* Grid parent handles the outer border + background */
+.link-preview-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+}
+
+/* Field cell — label:value inline, internal dividers only */
+.link-preview-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 0.72rem;
+    overflow: hidden;
+    transition: background 0.15s;
+    min-width: 0;
+}
+
+.link-preview-field > .fas {
+    font-size: 0.65rem;
+    flex-shrink: 0;
+}
+
+/* //Internal dividers (vertical between left/right, horizontal above full-width row) 
+.link-preview-field-left  { border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.link-preview-field-right { border-left: none; }
+*/
+.link-preview-field-full {
+    grid-column: 1 / -1;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.link-field-label {
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    flex-shrink: 0;
+}
+
+.link-field-value {
+    font-family: monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    word-break: break-all;
+    min-width: 0;
+}
+
+/* Features badges */
+.link-preview-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
 }

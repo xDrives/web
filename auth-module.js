@@ -1,40 +1,49 @@
 // ==============================================
 // CONSOLIDATED AUTH & DATA MANAGER
-// Single Firebase Database - admin-efcf4-default-rtdb.europe-west1.firebasedatabase.app
-// App Lock = account password (required on every init)
-// + Forgot Password with recovery codes
+// Firebase Authentication — Email / Password
+// Exposed as BOTH window.authDataManager AND window.authModule
+// + Real-time account-status monitoring
 // ==============================================
 
 class AuthDataManager {
     constructor() {
-        this.DATABASE_URL = "https://admin-efcf4-default-rtdb.europe-west1.firebasedatabase.app/";
+        this.firebaseConfig = {
+            apiKey: "AIzaSyCoscHuPvdsqsxD4y5s9IrMLS_1YF1pmh4",
+            authDomain: "db00-4775a.firebaseapp.com",
+            databaseURL: "https://db00-4775a-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "db00-4775a",
+            storageBucket: "db00-4775a.firebasestorage.app",
+            messagingSenderId: "897714338833",
+            appId: "1:897714338833:web:1d3f958c7d9d0f476d45b0",
+            measurementId: "G-B4WBE1YW16"
+        };
 
-        this.app = null;
-        this.db = null;
+        this.app        = null;
+        this.auth       = null;
+        this.db         = null;
+        this.masterDB   = null;
 
         // State
         this.isAuthenticated = false;
-        this.currentUser = null;
-        this.encodedPhone = null;
-
-        // App Lock state
-        this.isAppUnlocked = false;
-
-        // Recovery flow state
-        this.recoveryPhone = null;
-        this.recoveryEncodedPhone = null;
-        this.recoveryCode = null;
-        this.recoveryCodeIndex = null;
-        this.tempUserData = null;
+        this.currentUser     = null;
+        this.userId          = null;
+        this.encodedPhone    = null;
 
         // DOM
         this.authContainer = null;
 
         this.TIMEOUT_DURATION = 30000;
+        this._signingUp       = false;
 
-        if (typeof PhoneValidator === 'undefined') {
-            console.error('PhoneValidator not loaded. Include phone-validator.js first.');
-        }
+        // Real-time status listener
+        this._statusRef      = null;
+        this._statusListener = null;
+
+        // Buffer so status errors survive the UI re-render on force-logout
+        this._pendingAuthError = null;
+
+        // Debounce handle for pre-signin email lookup
+        this._emailWatcherTimer = null;
 
         this.init();
     }
@@ -44,7 +53,7 @@ class AuthDataManager {
         let timeoutId;
         const timeoutPromise = new Promise((_, reject) => {
             timeoutId = setTimeout(() => {
-                reject(new Error(`${operationName} timed out after ${this.TIMEOUT_DURATION/1000} seconds.`));
+                reject(new Error(`${operationName} timed out after ${this.TIMEOUT_DURATION / 1000} seconds.`));
             }, this.TIMEOUT_DURATION);
         });
         return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timeoutId));
@@ -55,7 +64,7 @@ class AuthDataManager {
             return await this.withTimeout(promise, operationName);
         } catch (error) {
             if (error.message.includes('timed out')) {
-                throw new Error(`Connection timeout. Please check your internet connection.`);
+                throw new Error('Connection timeout. Please check your internet connection.');
             }
             throw error;
         }
@@ -63,267 +72,322 @@ class AuthDataManager {
 
     // ========== INITIALIZATION ==========
     init() {
-        console.log('Initializing AuthDataManager...');
         try {
-            this.app = firebase.initializeApp({ databaseURL: this.DATABASE_URL }, "mainApp");
-            this.db = this.app.database();
-            console.log('Firebase initialized with database:', this.DATABASE_URL);
+            const existing = firebase.apps.find(a => a.name === 'mainApp');
+            this.app = existing || firebase.initializeApp(this.firebaseConfig, 'mainApp');
+            this.auth = this.app.auth();
+            this.db   = this.app.database();
+            this.masterDB = this.db;
+            console.log('Firebase initialized (auth + db):', this.firebaseConfig.projectId);
         } catch (error) {
             console.error('Failed to initialize Firebase:', error);
+            this.showAuthUI('signin');
+            return;
         }
-        this.checkAuthState();
+        this.auth.onAuthStateChanged(user => this.handleAuthStateChange(user));
     }
 
     // ========== AUTH STATE ==========
-    async checkAuthState() {
-        try {
-            const savedUser = localStorage.getItem('currentUser');
+    async handleAuthStateChange(firebaseUser) {
+        if (this._signingUp) return;
 
-            if (!savedUser) {
-                this.showAuthUI('signin');
-                return;
-            }
+        if (!firebaseUser) {
+            this.teardownStatusListener();
 
-            this.currentUser = JSON.parse(savedUser);
-            this.isAuthenticated = true;
-            this.encodedPhone = this.encodePhone(this.currentUser.phone);
+            this.isAuthenticated = false;
+            this.currentUser = null;
+            this.userId = null;
+            this.encodedPhone = null;
+            localStorage.removeItem('currentUser');
 
-            // Show App Lock immediately
-            this.showAuthUI('applock');
-
-            // Verify status in background
-            this.verifyAccountStatusInBackground();
-
-        } catch (error) {
-            console.error('Error checking auth state:', error);
             this.showAuthUI('signin');
+
+            // ⬇️ Show any buffered status error AFTER the UI re-render cleared messages
+            if (this._pendingAuthError) {
+                const msg = this._pendingAuthError;
+                this._pendingAuthError = null;
+                // showForm() calls clearAuthMessages() synchronously;
+                // this executes right after renderAuthUI completes.
+                this.showAuthError('signin-error', msg);
+            }
+
+            window.dispatchEvent(new CustomEvent('authLogout'));
+            return;
         }
+
+        await this.loadAndActivateUser(firebaseUser);
     }
 
-    async verifyAccountStatusInBackground() {
+    async loadAndActivateUser(firebaseUser) {
+        this.userId = firebaseUser.uid;
+        this.encodedPhone = firebaseUser.uid;
+
+        let profile = null;
         try {
-            const verifiedStatus = await this.firebaseOperation(
-                this.verifyAccountStatusFromServer(),
-                'Account status verification'
-            );
-
-            if (verifiedStatus === 'suspended') {
-                console.warn('Account suspended, forcing logout');
-                this.clearAuthData();
-                this.showAuthUI('signin');
-                this.showAuthError('signin-error', 'Your account has been suspended.');
-                return;
-            }
-
-            if (verifiedStatus === 'deactivated') {
-                const deactivationEnd = await this.getDeactivationEnd();
-
-                if (deactivationEnd && Date.now() > deactivationEnd) {
-                    await this.reactivateAccount();
-                    this.currentUser.status = 'active';
-                    localStorage.setItem('currentUser', JSON.stringify(this.currentUser));
-                    return;
-                }
-
-                const remainingDays = deactivationEnd ?
-                    Math.ceil((deactivationEnd - Date.now()) / (24 * 60 * 60 * 1000)) : 0;
-
-                this.clearAuthData();
-                this.showAuthUI('signin');
-                this.showAuthError('signin-error',
-                    `Account is deactivated. Try again in ${remainingDays} day(s).`);
-                return;
-            }
-
-            if (verifiedStatus !== this.currentUser.status) {
-                this.currentUser.status = verifiedStatus;
-                localStorage.setItem('currentUser', JSON.stringify(this.currentUser));
-            }
-
-        } catch (error) {
-            console.warn('Background status verification failed (offline?):', error);
-        }
-    }
-
-    // ========== APP LOCK FORM CONTROL ==========
-    // ========== APP LOCK RATE LIMIT ==========
-    async getAppLockAttempts() {
-        if (!this.encodedPhone) return { failedCount: 0, lockedUntil: 0 };
-        try {
-            const snap = await this.getRef(`users/${this.encodedPhone}/appLockAttempts`).once('value');
-            const data = snap.exists() ? snap.val() : {};
-            return {
-                failedCount: data.failedCount || 0,
-                lockedUntil: data.lockedUntil || 0
-            };
-        } catch (e) {
-            return { failedCount: 0, lockedUntil: 0 };
-        }
-    }
-
-    showLockedMessage(lockedUntil) {
-        const input = document.getElementById('applock-unlock-code');
-        const btn   = document.getElementById('applock-unlock-btn');
-        const errEl = document.getElementById('applock-error');
-
-        if (input) input.disabled = true;
-        if (btn)   btn.disabled = true;
-
-        const dt = new Date(lockedUntil);
-        const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-        if (errEl) {
-            errEl.innerHTML = `<i class="fas fa-lock"></i> Too many failed attempts. Try again after <strong>${timeStr}</strong>.`;
-            errEl.classList.remove('hidden');
-        }
-    }
-
-    activateAppLockForm() {
-        document.querySelectorAll('.auth-form').forEach(form => form.classList.remove('active'));
-
-        const appLockForm = document.getElementById('applock-form');
-        if (!appLockForm) { console.warn('App lock form not found in DOM'); return; }
-
-        appLockForm.classList.add('active');
-
-        const subtitleEl = document.getElementById('applock-subtitle');
-        if (subtitleEl) {
-            const name = this.currentUser?.name?.split(' ')[0] || 'User';
-            subtitleEl.textContent = `Welcome back, ${name}`;
-        }
-
-        const input = document.getElementById('applock-unlock-code');
-        if (input) { input.value = ''; input.disabled = false; }
-
-        const btn = document.getElementById('applock-unlock-btn');
-        if (btn) btn.disabled = false;
-
-        document.getElementById('applock-error')?.classList.add('hidden');
-
-        // Restore lockout UI if still active
-        (async () => {
-            const { lockedUntil } = await this.getAppLockAttempts();
-            if (lockedUntil && Date.now() < lockedUntil) {
-                this.showLockedMessage(lockedUntil);
-            } else if (input) {
-                setTimeout(() => input.focus(), 100);
-            }
-        })();
-    }
-
-    // ========== APP LOCK HANDLER ==========
-    async handleAppLockUnlock() {
-        const code = document.getElementById('applock-unlock-code')?.value?.trim() || '';
-        const btn  = document.getElementById('applock-unlock-btn');
-
-        if (!code) { this.showAppLockError('Please enter your account password'); return; }
-        if (!this.encodedPhone) { this.showAppLockError('Session expired. Please sign in again.'); return; }
-
-        // ⬇️ Immediate UI feedback — before any awaits
-        if (btn) {
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
-        }
-        const input = document.getElementById('applock-unlock-code');
-        if (input) input.disabled = true;
-
-        try {
-            // Check lockout state
-            const { failedCount, lockedUntil } = await this.getAppLockAttempts();
-
-            if (lockedUntil && Date.now() < lockedUntil) {
-                if (input) input.disabled = false;
-                this.showLockedMessage(lockedUntil);
-                return;
-            }
-
-            if (lockedUntil && Date.now() >= lockedUntil) {
-                await this.getRef(`users/${this.encodedPhone}/appLockAttempts`).remove();
-            }
-
-            // Verify password
             const snap = await this.firebaseOperation(
-                this.getRef(`users/${this.encodedPhone}/password`).once('value'),
-                'Verifying password'
+                this.getRef(`users/${this.userId}`).once('value'),
+                'Loading profile'
             );
-            const storedPassword = snap.exists() ? snap.val() : null;
+            profile = snap.exists() ? snap.val() : null;
+        } catch (e) {
+            console.warn('Profile fetch failed (offline?):', e);
+        }
 
-            if (!storedPassword || storedPassword !== code) {
-                // ---- WRONG PASSWORD ----
-                const newCount = failedCount + 1;
-
-                if (newCount >= 3) {
-                    const until = Date.now() + 60000;
-                    await this.getRef(`users/${this.encodedPhone}/appLockAttempts`).set({
-                        failedCount: newCount,
-                        lockedUntil: until,
-                        lastAttempt: firebase.database.ServerValue.TIMESTAMP
-                    });
-                    this.showLockedMessage(until);
-                    return;
-                }
-
-                await this.getRef(`users/${this.encodedPhone}/appLockAttempts`).set({
-                    failedCount: newCount,
-                    lockedUntil: 0,
-                    lastAttempt: firebase.database.ServerValue.TIMESTAMP
-                });
-
-                const remaining = 3 - newCount;
-                this.showAppLockError(
-                    `Incorrect password. ${remaining} attempt${remaining !== 1 ? 's' : ''} remaining.`
-                );
-
-                if (input) {
-                    input.disabled = false;
-                    input.value = '';
-                    input.classList.add('shake-animation');
-                    setTimeout(() => input.classList.remove('shake-animation'), 500);
-                    input.focus();
-                }
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="fas fa-lock-open"></i> Unlock';
-                }
-                return;
-            }
-
-            // ---- SUCCESS ----
-            await this.getRef(`users/${this.encodedPhone}/appLockAttempts`).remove();
-            this.isAppUnlocked = true;
-            this.onAuthSuccess();
-
-        } catch (err) {
-            console.error('App lock error:', err);
-            this.showAppLockError('Verification failed: ' + err.message);
-            if (input) input.disabled = false;
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-lock-open"></i> Unlock';
+        if (!profile) {
+            try {
+                profile = await this.createUserProfile(firebaseUser);
+            } catch (e) {
+                console.error('Failed to create profile:', e);
+                profile = { name: firebaseUser.displayName || firebaseUser.email.split('@')[0] };
             }
         }
-    }
-    
-    showAppLockError(message) {
-        const el = document.getElementById('applock-error');
-        if (el) { el.textContent = message; el.classList.remove('hidden'); }
+
+        // ---- Status gates ----
+        if (profile.status === 'suspended') {
+            this._pendingAuthError = 'Your account has been suspended.';
+            try { await this.auth.signOut(); } catch (_) {}
+            return;
+        }
+
+        if (profile.status === 'deactivated') {
+            const end = profile.deactivationEnd;
+            if (end && Date.now() < end) {
+                const days = Math.ceil((end - Date.now()) / 86400000);
+                this._pendingAuthError = `Account deactivated. Try again in ${days} day(s).`;
+                try { await this.auth.signOut(); } catch (_) {}
+                return;
+            }
+            await this.reactivateAccount();
+            profile.status = 'active';
+            profile.deactivationEnd = null;
+        }
+
+        this.currentUser = {
+            uid:         firebaseUser.uid,
+            email:       firebaseUser.email,
+            displayName: profile.displayName || profile.name || firebaseUser.displayName || 'User',
+            name:        profile.name || profile.displayName || firebaseUser.displayName || 'User',
+            status:      profile.status || 'active',
+            role:        profile.role || 'user',
+            ...profile
+        };
+        this.isAuthenticated = true;
+
+        // Touch lastLogin
+        this.getRef(`users/${this.userId}/lastLogin`)
+            .set(firebase.database.ServerValue.TIMESTAMP)
+            .catch(() => {});
+
+        // ⬇️ Start realtime status monitoring BEFORE handing off to the app
+        this.setupStatusListener();
+
+        try { localStorage.setItem('currentUser', JSON.stringify(this.currentUser)); } catch (_) {}
+
+        this.onAuthSuccess();
     }
 
-    // ========== DATABASE REFERENCES ==========
+    async createUserProfile(firebaseUser) {
+        // ---- Hard guards: never let a malformed user object reach the DB ----
+        if (!firebaseUser || !firebaseUser.uid) {
+            throw new Error('createUserProfile: missing uid — user object may have been spread/copied incorrectly');
+        }
+        if (!firebaseUser.email) {
+            throw new Error('createUserProfile: missing email');
+        }
+
+        const fallbackName = firebaseUser.email.split('@')[0];
+        const displayName  = firebaseUser.displayName || fallbackName;
+
+        const userData = {
+            uid:         firebaseUser.uid,
+            name:        displayName,
+            displayName: displayName,
+            email:       firebaseUser.email,
+            status:      'active',
+            role:        'user',
+            createdAt:   firebase.database.ServerValue.TIMESTAMP,
+            lastLogin:   firebase.database.ServerValue.TIMESTAMP,
+            driveFolderName: firebaseUser.uid
+        };
+
+        await this.firebaseOperation(
+            this.getRef(`users/${firebaseUser.uid}`).set(userData),
+            'Creating user profile'
+        );
+
+        await this.firebaseOperation(
+            this.getRef(`userData/${firebaseUser.uid}`).set({
+                photos: {}, notes: {}, files: {},
+                storage: { used: 0, total: 0 },
+                createdAt: firebase.database.ServerValue.TIMESTAMP,
+                updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }),
+            'Initializing user data'
+        );
+
+        return userData;
+    }
+
+    async reactivateAccount() {
+        if (!this.userId) return;
+        try {
+            await this.getRef(`users/${this.userId}`).update({
+                status: 'active',
+                deactivationStart: null,
+                deactivationEnd: null,
+                deactivationDuration: null,
+                reactivatedAt: firebase.database.ServerValue.TIMESTAMP,
+                updatedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+            // Audit log — non-blocking
+            this.getRef(`userActivity/${this.userId}/account_actions`).push({
+                type: 'account_reactivated_auto',
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                reason: 'cooldown_period_ended'
+            }).catch(() => {});
+        } catch (e) {
+            console.warn('Reactivate failed:', e);
+        }
+    }
+
+    // ========== REAL-TIME STATUS MONITORING ==========
+    /**
+     * Listens to /users/{uid}. Any change (status, deactivationEnd, or other)
+     * triggers _handleUserNodeChange which only acts on status transitions.
+     * Started after login, torn down on logout / auth loss.
+     */
+    setupStatusListener() {
+        this.teardownStatusListener();
+        if (!this.userId || !this.db) return;
+
+        this._statusRef = this.getRef(`users/${this.userId}`);
+        this._statusListener = this._statusRef.on('value', (snap) => {
+            if (!snap.exists()) return;
+            this._handleUserNodeChange(snap.val());
+        });
+        console.log('Realtime status listener attached for', this.userId);
+    }
+
+    teardownStatusListener() {
+        if (this._statusRef && this._statusListener) {
+            try { this._statusRef.off('value', this._statusListener); } catch (_) {}
+        }
+        this._statusRef = null;
+        this._statusListener = null;
+    }
+
+    _handleUserNodeChange(data) {
+        if (!this.isAuthenticated || !this.currentUser) return;
+
+        const status = data.status || 'active';
+
+        if (status === 'suspended') {
+            this._forceLogout('Your account has been suspended.');
+            return;
+        }
+
+        if (status === 'deactivated') {
+            const end = data.deactivationEnd;
+            if (end && Date.now() < end) {
+                const days = Math.ceil((end - Date.now()) / 86400000);
+                this._forceLogout(`Account deactivated. Try again in ${days} day(s).`);
+                return;
+            }
+            // Deactivation window has elapsed — reactivate
+            this.reactivateAccount();
+            this.currentUser.status = 'active';
+            this.currentUser.deactivationEnd = null;
+            try { localStorage.setItem('currentUser', JSON.stringify(this.currentUser)); } catch (_) {}
+            return;
+        }
+
+        // status === 'active' (or anything else benign)
+        if (this.currentUser.status !== status) {
+            this.currentUser.status = status;
+            try { localStorage.setItem('currentUser', JSON.stringify(this.currentUser)); } catch (_) {}
+        }
+    }
+
+    _forceLogout(message) {
+        if (!this.isAuthenticated) return;
+        console.log('Force-logout:', message);
+        this._pendingAuthError = message;
+        try { this.auth.signOut(); } catch (_) {}
+        // handleAuthStateChange(null) will finish teardown + display error
+    }
+
+    // ========== PRE-SIGNIN DEACTIVATION HINT ==========
+    /**
+     * Before the user submits sign-in, look up their profile by email
+     * and show a deactivation banner if applicable.
+     *
+     * Note: requires the `users` node to be indexed on `email` for
+     * efficiency — otherwise Firebase does a server-side scan (warns in
+     * the console but still works). Add to your Realtime DB rules:
+     *   "users": { ".indexOn": ["email"] }
+     */
+    async checkAndShowDeactivationStatusOnSignin(email) {
+        const banner = document.getElementById('deactivation-status');
+        const msgEl  = document.getElementById('deactivation-message');
+
+        if (!email || !this.isValidEmail(email)) {
+            banner?.classList.add('hidden');
+            return false;
+        }
+
+        try {
+            const snap = await this.getRef('users')
+                .orderByChild('email')
+                .equalTo(email.toLowerCase())
+                .once('value');
+
+            if (!snap.exists()) {
+                banner?.classList.add('hidden');
+                return false;
+            }
+
+            let userData = null;
+            snap.forEach(child => { userData = child.val(); });
+            if (!userData) { banner?.classList.add('hidden'); return false; }
+
+            if (userData.status === 'deactivated' && userData.deactivationEnd) {
+                const remainingMs = userData.deactivationEnd - Date.now();
+                if (remainingMs > 0) {
+                    const remainingDays = Math.ceil(remainingMs / 86400000);
+                    const reactivationDate = new Date(userData.deactivationEnd).toLocaleDateString();
+                    if (banner && msgEl) {
+                        banner.classList.remove('hidden');
+                        msgEl.textContent =
+                            `Account deactivated for ${userData.deactivationDuration || 14} days. ` +
+                            `Reactivated on ${reactivationDate} (${remainingDays} days remaining).`;
+                    }
+                    return true;
+                }
+            }
+
+            banner?.classList.add('hidden');
+            return false;
+        } catch (err) {
+            console.warn('Deactivation pre-check failed:', err);
+            return false;
+        }
+    }
+
+    // ========== DATABASE REFS ==========
     getRef(path = '') {
         if (!this.db) { console.error('Database not initialized'); return null; }
         return this.db.ref(path);
     }
 
     getUserDataRef(path = '') {
-        if (!this.encodedPhone) { console.error('No encoded phone available'); return null; }
-        const fullPath = `userData/${this.encodedPhone}${path ? '/' + path : ''}`;
+        if (!this.userId) { console.error('No user id available'); return null; }
+        const fullPath = `userData/${this.userId}${path ? '/' + path : ''}`;
         return this.getRef(fullPath);
     }
 
     getUserProfileRef() {
-        if (!this.encodedPhone) { console.error('No encoded phone available'); return null; }
-        return this.getRef(`users/${this.encodedPhone}`);
+        if (!this.userId) { console.error('No user id available'); return null; }
+        return this.getRef(`users/${this.userId}`);
     }
 
     getUserPhotosRef()   { return this.getUserDataRef('photos'); }
@@ -357,127 +421,47 @@ class AuthDataManager {
         return await this.firebaseOperation(ref.remove(), 'Removing user data');
     }
 
-    // ========== VERIFICATION ==========
-    async verifyAccountStatusFromServer() {
-        if (!this.currentUser?.phone) throw new Error('No user data available');
-        const snapshot = await this.firebaseOperation(
-            this.getRef(`users/${this.encodedPhone}/status`).once('value'),
-            'Verifying account status'
-        );
-        return snapshot.exists() ? snapshot.val() : (this.currentUser.status || 'active');
-    }
+    // ========== DRIVE (uid-based) ==========
+    getDriveUserId() { return this.userId; }
 
-    async getDeactivationEnd() {
-        if (!this.encodedPhone) return null;
-        const snapshot = await this.firebaseOperation(
-            this.getRef(`users/${this.encodedPhone}/deactivationEnd`).once('value'),
-            'Getting deactivation end'
-        );
-        return snapshot.exists() ? snapshot.val() : null;
-    }
-
-    async reactivateAccount() {
-        const updateData = {
-            status: 'active',
-            deactivationStart: null,
-            deactivationEnd: null,
-            deactivationDuration: null,
-            reactivatedAt: firebase.database.ServerValue.TIMESTAMP,
-            updatedAt: firebase.database.ServerValue.TIMESTAMP
-        };
-        await this.firebaseOperation(
-            this.getRef(`users/${this.encodedPhone}`).update(updateData),
-            'Reactivating account'
-        );
-        await this.firebaseOperation(
-            this.getRef(`userActivity/${this.encodedPhone}/account_actions`).push({
-                type: 'account_reactivated_auto',
-                timestamp: firebase.database.ServerValue.TIMESTAMP,
-                reason: 'cooldown_period_ended'
-            }),
-            'Logging reactivation'
-        );
-        return updateData;
-    }
-
-    // ========== DRIVE FOLDER (Phone Number Based) ==========
-    getDriveUserId() {
-        if (!this.currentUser || !this.currentUser.phone) return null;
-        return this.encodePhone(this.currentUser.phone);
-    }
-
-    /**
-     * Generates the Drive folder name from the user's phone number.
-     * Strips all non-digit characters (keeps leading + if present).
-     * Example: "+8801712345678" -> "8801712345678"
-     */
     getDriveFolderName() {
-        if (!this.currentUser || !this.currentUser.phone) return null;
-        // Keep only digits (and optional leading +)
-        return this.currentUser.phone.replace(/[^\d]/g, '');
+        if (!this.currentUser) return null;
+        return this.currentUser.driveFolderName || this.userId;
     }
 
-    /**
-     * Saves Drive folder metadata to Firebase.
-     * The folder name is the user's phone number (digits only).
-     * No external API call — the folder is created client-side by the
-     * Drive integration layer using the phone number as its name.
-     */
     async saveDriveUserInfo() {
-        if (!this.currentUser || !this.currentUser.phone) return null;
-        const userId = this.getDriveUserId();
-        const folderName = this.getDriveFolderName();
-        if (!userId || !folderName) return null;
-
+        if (!this.userId) return null;
         try {
             const folderData = {
-                driveFolderId: userId,          // phone-based identifier
-                driveFolderName: folderName,    // <- user's phone number (digits)
+                driveFolderId: this.userId,
+                driveFolderName: this.userId,
                 driveSetupDate: firebase.database.ServerValue.TIMESTAMP
             };
-
             await this.firebaseOperation(
                 this.getUserProfileRef().update(folderData),
                 'Saving Drive folder info'
             );
-
-            console.log('Drive folder info saved:', folderData);
-            return {
-                success: true,
-                userId: userId,
-                folderId: userId,
-                folderName: folderName
-            };
+            return { success: true, userId: this.userId, folderId: this.userId, folderName: this.userId };
         } catch (error) {
             console.error('Error saving Drive folder info:', error);
             return null;
         }
     }
 
-    /**
-     * Retrieves Drive folder info from Firebase (no external API).
-     */
     async getDriveFolderInfo() {
-        if (!this.currentUser || !this.currentUser.phone) return null;
-        const userId = this.getDriveUserId();
-        if (!userId) return null;
-
+        if (!this.userId) return null;
         try {
             const snapshot = await this.firebaseOperation(
                 this.getUserProfileRef().once('value'),
                 'Getting Drive folder info'
             );
-
             if (!snapshot.exists()) return null;
-
             const data = snapshot.val();
-            if (!data.driveFolderName) return null;
-
             return {
                 success: true,
-                userId: userId,
-                folderId: data.driveFolderId || userId,
-                folderName: data.driveFolderName
+                userId: this.userId,
+                folderId: data.driveFolderId || this.userId,
+                folderName: data.driveFolderName || this.userId
             };
         } catch (error) {
             console.error('Error getting Drive folder info:', error);
@@ -486,746 +470,238 @@ class AuthDataManager {
     }
 
     // ========== AUTH HANDLERS ==========
-    async handleSignup() {
-        const formData = this.getFormData('signup');
-        const { name, phone, password, confirm } = formData;
+     async handleSignup() {
+        const name     = document.getElementById('signup-name').value.trim();
+        const email    = document.getElementById('signup-email').value.trim().toLowerCase();
+        const password = document.getElementById('signup-password').value;
+        const confirm  = document.getElementById('signup-confirm').value;
 
         this.clearAuthMessages();
 
-        if (!name || !phone || !password || !confirm) {
-            this.showAuthError('signup-error', 'Please fill in all required fields');
+        if (!name || !email || !password || !confirm) {
+            this.showAuthError('signup-error', 'Please fill in all fields');
             return;
         }
-
-        const phoneValidation = PhoneValidator.validatePhone(phone);
-        if (!phoneValidation.valid) {
-            this.showAuthError('signup-error', 'Please enter a valid Bangladesh phone number');
+        if (!this.isValidEmail(email)) {
+            this.showAuthError('signup-error', 'Please enter a valid email address');
             return;
         }
-
-        this.encodedPhone = this.encodePhone(phoneValidation.normalized);
-
+        if (password.length < 6) {
+            this.showAuthError('signup-error', 'Password must be at least 6 characters');
+            return;
+        }
         if (password !== confirm) {
             this.showAuthError('signup-error', 'Passwords do not match');
             return;
         }
 
+        this._signingUp = true;
         try {
             this.setButtonLoading('signup-btn', true, 'Creating account...');
 
-            const masterSnapshot = await this.firebaseOperation(
-                this.getRef(`users/${this.encodedPhone}`).once('value'),
-                'Checking existing user'
+            const cred = await this.firebaseOperation(
+                this.auth.createUserWithEmailAndPassword(email, password),
+                'Create account'
             );
 
-            if (masterSnapshot.exists()) {
-                this.showAuthError('signup-error', 'Phone number already registered');
-                this.setButtonLoading('signup-btn', false);
-                return;
-            }
+            // Best-effort displayName on the Firebase Auth profile
+            try { await cred.user.updateProfile({ displayName: name }); } catch (_) {}
 
-            const recoveryCodes = this.generateRecoveryCodes(5);
-            const deviceUid = 'dev-' + Math.random().toString(36).substring(2) + Date.now();
+            // ⚠️ Do NOT spread `cred.user` — uid/email are prototype getters
+            // and would be lost. Pass an explicit object instead.
+            await this.createUserProfile({
+                uid:         cred.user.uid,
+                email:       cred.user.email,
+                displayName: name
+            });
 
-            const userData = {
-                name: name,
-                phone: phoneValidation.normalized,
-                password: password,
-                createdAt: firebase.database.ServerValue.TIMESTAMP,
-                lastLogin: firebase.database.ServerValue.TIMESTAMP,
-                status: 'active',
-                role: 'user',
-                deviceUid: deviceUid,
-                recoveryCodes: recoveryCodes,
-                recoveryCodesGenerated: firebase.database.ServerValue.TIMESTAMP,
-                driveFolderName: phoneValidation.normalized.replace(/[^\d]/g, '')
-            };
-
-            await this.firebaseOperation(
-                this.getRef(`users/${this.encodedPhone}`).set(userData),
-                'Creating user account'
-            );
-
-            await this.firebaseOperation(
-                this.getRef(`userData/${this.encodedPhone}`).set({
-                    photos: {}, notes: {}, files: {},
-                    storage: { used: 0, total: 0 },
-                    createdAt: firebase.database.ServerValue.TIMESTAMP,
-                    updatedAt: firebase.database.ServerValue.TIMESTAMP
-                }),
-                'Initializing user data'
-            );
-
-            // Save drive folder info (phone-based)
-            try {
-                const driveResult = await this.saveDriveUserInfo();
-                if (!driveResult) console.warn('Drive folder info save returned null');
-            } catch (driveError) {
-                console.warn('Drive folder info save failed:', driveError);
-            }
-
-            this.currentUser = userData;
-            this.isAuthenticated = true;
-
-            localStorage.setItem('currentUser', JSON.stringify(userData));
-            localStorage.setItem('lastPhone', phoneValidation.normalized);
-
-            this.downloadRecoveryCodes(recoveryCodes);
             this.setButtonLoading('signup-btn', false);
 
-            this.isAppUnlocked = true;
-            this.onAuthSuccess();
+            // The real `cred.user` (with working uid) is what activates the session
+            await this.loadAndActivateUser(cred.user);
 
         } catch (error) {
             console.error('Signup error:', error);
-            this.showAuthError('signup-error', 'Error creating account: ' + error.message);
             this.setButtonLoading('signup-btn', false);
+            this.showAuthError('signup-error', this.formatAuthError(error));
+        } finally {
+            this._signingUp = false;
         }
     }
 
     async handleSignin() {
-        const formData = this.getFormData('signin');
-        const { phone, password } = formData;
+        const email    = document.getElementById('signin-email').value.trim().toLowerCase();
+        const password = document.getElementById('signin-password').value;
 
         this.clearAuthMessages();
 
-        if (!phone || !password) {
-            this.showAuthError('signin-error', 'Please enter phone number and password');
+        if (!email || !password) {
+            this.showAuthError('signin-error', 'Please enter email and password');
             return;
         }
-
-        const phoneValidation = PhoneValidator.validatePhone(phone);
-        if (!phoneValidation.valid) {
-            this.showAuthError('signin-error', 'Please enter a valid Bangladesh phone number');
+        if (!this.isValidEmail(email)) {
+            this.showAuthError('signin-error', 'Please enter a valid email address');
             return;
         }
-
-        this.encodedPhone = this.encodePhone(phoneValidation.normalized);
 
         try {
             this.setButtonLoading('signin-btn', true, 'Signing in...');
-
-            const masterSnapshot = await this.firebaseOperation(
-                this.getRef(`users/${this.encodedPhone}`).once('value'),
-                'User lookup'
-            );
-
-            if (!masterSnapshot.exists()) {
-                this.setButtonLoading('signin-btn', false);
-                this.showAuthError('signin-error', 'User not found');
-                return;
-            }
-
-            const userData = masterSnapshot.val();
-
-            if (userData.password !== password) {
-                this.showAuthError('signin-error', 'Incorrect password');
-                this.setButtonLoading('signin-btn', false);
-                return;
-            }
-
-            if (userData.status === 'deactivated') {
-                if (userData.deactivationEnd && Date.now() < userData.deactivationEnd) {
-                    const remainingDays = Math.ceil((userData.deactivationEnd - Date.now()) / (24 * 60 * 60 * 1000));
-                    this.showAuthError('signin-error', `Account deactivated. Try again in ${remainingDays} day(s).`);
-                    this.setButtonLoading('signin-btn', false);
-                    return;
-                } else {
-                    await this.reactivateAccount();
-                }
-            }
-
-            if (userData.status === 'suspended') {
-                this.showAuthError('signin-error', 'Your account has been suspended');
-                this.setButtonLoading('signin-btn', false);
-                return;
-            }
-
             await this.firebaseOperation(
-                this.getRef(`users/${this.encodedPhone}`).update({
-                    lastLogin: firebase.database.ServerValue.TIMESTAMP,
-                    loginCount: (userData.loginCount || 0) + 1
-                }),
-                'Updating last login'
+                this.auth.signInWithEmailAndPassword(email, password),
+                'Sign in'
             );
-
-            this.currentUser = userData;
-            this.isAuthenticated = true;
-
-            localStorage.setItem('currentUser', JSON.stringify(userData));
-            localStorage.setItem('lastPhone', phoneValidation.normalized);
-
+            // onAuthStateChanged takes over
             this.setButtonLoading('signin-btn', false);
-            console.log('User signed in:', phone);
-
-            this.isAppUnlocked = true;
-            this.onAuthSuccess();
-
         } catch (error) {
             console.error('Signin error:', error);
-            this.showAuthError('signin-error', 'Error signing in: ' + error.message);
             this.setButtonLoading('signin-btn', false);
+            this.showAuthError('signin-error', this.formatAuthError(error));
         }
     }
 
-    // ==============================================
-    // FORGOT PASSWORD — RECOVERY FLOW
-    // ==============================================
-    showForgotPassword() {
-        console.log('Showing forgot password flow...');
-
-        // Hide all auth forms
-        document.querySelectorAll('.auth-form').forEach(form => form.classList.remove('active'));
-
-        // Show forgot password container
-        const forgotContainer = document.getElementById('forgot-password-container');
-        if (forgotContainer) forgotContainer.style.display = 'block';
-
-        // Show step 1
-        this.showRecoveryStep('step1-phone');
-
+    async handleForgotPassword() {
+        const email = document.getElementById('forgot-email').value.trim().toLowerCase();
         this.clearAuthMessages();
 
-        // Reset recovery state
-        this.recoveryPhone = null;
-        this.recoveryEncodedPhone = null;
-        this.recoveryCode = null;
-        this.recoveryCodeIndex = null;
-        this.tempUserData = null;
-
-        // Setup step listeners
-        this.setupForgotPasswordStepListeners();
-    }
-
-    setupForgotPasswordStepListeners() {
-        // Step 1: Verify phone
-        const verifyPhoneBtn = document.getElementById('verify-phone-btn');
-        if (verifyPhoneBtn) {
-            verifyPhoneBtn.onclick = () => this.verifyPhoneForRecovery();
-        }
-
-        const recoveryPhone = document.getElementById('recovery-phone');
-        if (recoveryPhone) {
-            recoveryPhone.oninput = () => {
-                PhoneValidator.updatePhoneValidation('recovery-phone', 'recovery-phone-status');
-            };
-            recoveryPhone.onkeypress = (e) => {
-                if (e.key === 'Enter') this.verifyPhoneForRecovery();
-            };
-        }
-
-        // Step 2: Verify recovery code
-        const verifyCodeBtn = document.getElementById('verify-code-btn');
-        if (verifyCodeBtn) {
-            verifyCodeBtn.onclick = () => this.verifyRecoveryCode();
-        }
-
-        const recoveryCode = document.getElementById('recovery-code');
-        if (recoveryCode) {
-            recoveryCode.oninput = function() {
-                this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-            };
-            recoveryCode.onkeypress = (e) => {
-                if (e.key === 'Enter') this.verifyRecoveryCode();
-            };
-        }
-
-        // Step 3: Reset password
-        const resetPasswordBtn = document.getElementById('reset-password-btn');
-        if (resetPasswordBtn) {
-            resetPasswordBtn.onclick = () => this.resetPasswordWithCode();
-        }
-
-        // Password strength indicator
-        const newPassword = document.getElementById('new-password');
-        if (newPassword) {
-            newPassword.oninput = () => this.updateAuthPasswordStrength(newPassword.value);
-        }
-
-        // Navigation
-        const backToPhone = document.getElementById('back-to-phone');
-        if (backToPhone) {
-            backToPhone.onclick = () => this.showRecoveryStep('step1-phone');
-        }
-
-        const backToSignin = document.getElementById('back-to-signin-from-forgot');
-        if (backToSignin) {
-            backToSignin.onclick = () => this.showForm('signin');
-        }
-
-        const lostCodesLink = document.getElementById('lost-codes-link');
-        if (lostCodesLink) {
-            lostCodesLink.onclick = () => this.handleLostRecoveryCodes();
-        }
-
-        // Password visibility toggles inside forgot password
-        document.querySelectorAll('#forgot-password-container .toggle-pass-modern').forEach(btn => {
-            btn.onclick = () => {
-                const input = document.getElementById(btn.getAttribute('data-target'));
-                const icon = btn.querySelector('.material-icons');
-                if (!input) return;
-                if (input.type === 'password') {
-                    input.type = 'text';
-                    icon.textContent = 'visibility';
-                } else {
-                    input.type = 'password';
-                    icon.textContent = 'visibility_off';
-                }
-            };
-        });
-    }
-
-    showRecoveryStep(stepId) {
-        console.log('Showing recovery step:', stepId);
-
-        // Hide all steps within forgot password container
-        document.querySelectorAll('#forgot-password-container .auth-form').forEach(form => {
-            form.classList.remove('active');
-        });
-
-        // Also hide the top-level sign-in / signup / applock forms
-        document.querySelectorAll('.auth-card-modern > .auth-form').forEach(form => {
-            form.classList.remove('active');
-        });
-
-        const stepToShow = document.getElementById(stepId);
-        if (stepToShow) stepToShow.classList.add('active');
-
-        this.clearRecoveryMessages();
-
-        setTimeout(() => {
-            let firstInput;
-            if (stepId === 'step1-phone') firstInput = document.getElementById('recovery-phone');
-            else if (stepId === 'step2-recovery-code') firstInput = document.getElementById('recovery-code');
-            else if (stepId === 'step3-reset-password') firstInput = document.getElementById('new-password');
-            if (firstInput) firstInput.focus();
-        }, 100);
-    }
-
-    clearRecoveryMessages() {
-        ['recovery-phone-error', 'recovery-code-error', 'reset-error'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.classList.add('hidden');
-        });
-        ['recovery-code-success', 'reset-success'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.classList.add('hidden');
-        });
-    }
-
-    async verifyPhoneForRecovery() {
-        const phone = document.getElementById('recovery-phone')?.value?.trim() || '';
-
-        this.clearRecoveryMessages();
-
-        if (!phone) {
-            this.showAuthError('recovery-phone-error', 'Please enter your phone number');
+        if (!email) {
+            this.showAuthError('forgot-error', 'Please enter your email');
             return;
         }
-
-        const phoneValidation = PhoneValidator.validatePhone(phone);
-        if (!phoneValidation.valid) {
-            this.showAuthError('recovery-phone-error', 'Please enter a valid Bangladesh phone number');
-            return;
-        }
-        const encodedPhone = this.encodePhone(phoneValidation.normalized);
-
-        try {
-            this.setButtonLoading('verify-phone-btn', true, 'Verifying...');
-
-            const userSnapshot = await this.firebaseOperation(
-                this.getRef(`users/${encodedPhone}`).once('value'),
-                'Checking user existence'
-            );
-
-            if (!userSnapshot.exists()) {
-                this.showAuthError('recovery-phone-error', 'No account found with this phone number');
-                this.setButtonLoading('verify-phone-btn', false);
-                return;
-            }
-
-            const userData = userSnapshot.val();
-
-            if (!userData.recoveryCodes || userData.recoveryCodes.length === 0) {
-                this.showAuthError('recovery-phone-error',
-                    'No recovery codes found for this account. Please contact support.');
-                this.setButtonLoading('verify-phone-btn', false);
-                return;
-            }
-
-            const availableCodes = (Array.isArray(userData.recoveryCodes) ?
-                userData.recoveryCodes : Object.values(userData.recoveryCodes))
-                .filter(code => !code.used);
-
-            if (availableCodes.length === 0) {
-                this.showAuthError('recovery-phone-error',
-                    'All recovery codes have been used. Please contact support.');
-                this.setButtonLoading('verify-phone-btn', false);
-                return;
-            }
-
-            this.recoveryPhone = phoneValidation.normalized;
-            this.recoveryEncodedPhone = encodedPhone;
-
-            this.setButtonLoading('verify-phone-btn', false);
-            this.showRecoveryStep('step2-recovery-code');
-
-        } catch (error) {
-            console.error('Phone verification error:', error);
-            this.showAuthError('recovery-phone-error', 'Error: ' + error.message);
-            this.setButtonLoading('verify-phone-btn', false);
-        }
-    }
-
-    async verifyRecoveryCode() {
-        const codeInput = (document.getElementById('recovery-code')?.value || '').trim().toUpperCase();
-
-        this.clearRecoveryMessages();
-
-        if (!codeInput || codeInput.length !== 8) {
-            this.showAuthError('recovery-code-error', 'Please enter a valid 8-character recovery code');
+        if (!this.isValidEmail(email)) {
+            this.showAuthError('forgot-error', 'Please enter a valid email address');
             return;
         }
 
         try {
-            this.setButtonLoading('verify-code-btn', true, 'Verifying code...');
-
-            const userSnapshot = await this.firebaseOperation(
-                this.getRef(`users/${this.recoveryEncodedPhone}`).once('value'),
-                'Fetching user data'
-            );
-            const userData = userSnapshot.val();
-
-            const recoveryCodes = Array.isArray(userData.recoveryCodes) ?
-                userData.recoveryCodes : Object.values(userData.recoveryCodes || {});
-
-            const codeIndex = recoveryCodes.findIndex(c =>
-                c.code === codeInput && !c.used
-            );
-
-            if (codeIndex === -1) {
-                this.showAuthError('recovery-code-error',
-                    'Invalid or already used recovery code. Please check and try again.');
-                this.setButtonLoading('verify-code-btn', false);
-                return;
-            }
-
-            // Mark as used (will commit on password reset)
-            recoveryCodes[codeIndex].used = true;
-            recoveryCodes[codeIndex].usedAt = firebase.database.ServerValue.TIMESTAMP;
-
-            this.recoveryCode = codeInput;
-            this.recoveryCodeIndex = codeIndex;
-            this.tempUserData = { ...userData, recoveryCodes };
-
-            this.showAuthSuccess('recovery-code-success', 'Recovery code verified successfully!');
-            this.setButtonLoading('verify-code-btn', false);
-
-            setTimeout(() => {
-                this.showRecoveryStep('step3-reset-password');
-            }, 1000);
-
-        } catch (error) {
-            console.error('Recovery code verification error:', error);
-            this.showAuthError('recovery-code-error', 'Error: ' + error.message);
-            this.setButtonLoading('verify-code-btn', false);
-        }
-    }
-
-    async resetPasswordWithCode() {
-        const newPassword = (document.getElementById('new-password')?.value || '').trim();
-        const confirmPassword = (document.getElementById('confirm-new-password')?.value || '').trim();
-
-        this.clearRecoveryMessages();
-
-        if (!newPassword || !confirmPassword) {
-            this.showAuthError('reset-error', 'Please enter and confirm your new password');
-            return;
-        }
-
-        if (!this.validatePassword(newPassword)) {
-            this.showAuthError('reset-error', 'Password must be at least 6 characters');
-            return;
-        }
-
-        if (newPassword !== confirmPassword) {
-            this.showAuthError('reset-error', 'Passwords do not match');
-            return;
-        }
-
-        try {
-            this.setButtonLoading('reset-password-btn', true, 'Resetting password...');
-
+            this.setButtonLoading('forgot-btn', true, 'Sending...');
             await this.firebaseOperation(
-                this.getRef(`users/${this.recoveryEncodedPhone}`).update({
-                    password: newPassword,
-                    recoveryCodes: this.tempUserData.recoveryCodes,
-                    updatedAt: firebase.database.ServerValue.TIMESTAMP,
-                    lastPasswordReset: firebase.database.ServerValue.TIMESTAMP
-                }),
-                'Updating password'
+                this.auth.sendPasswordResetEmail(email),
+                'Send reset email'
             );
-
-            // Log the reset
-            try {
-                await this.firebaseOperation(
-                    this.getRef(`userActivity/${this.recoveryEncodedPhone}/password_resets`).push({
-                        usedRecoveryCode: this.recoveryCode,
-                        resetAt: firebase.database.ServerValue.TIMESTAMP,
-                        userAgent: navigator.userAgent.substring(0, 200)
-                    }),
-                    'Logging reset action'
-                );
-            } catch (e) { /* non-critical */ }
-
-            this.showAuthSuccess('reset-success',
-                'Password reset successfully! Redirecting to sign in...');
-
-            this.setButtonLoading('reset-password-btn', false);
-
-            // Remember the phone for autofill
-            const phoneForFill = this.recoveryPhone;
-            localStorage.setItem('lastPhone', phoneForFill);
-
-            // Clear recovery state
-            this.recoveryPhone = null;
-            this.recoveryEncodedPhone = null;
-            this.recoveryCode = null;
-            this.recoveryCodeIndex = null;
-            this.tempUserData = null;
-
-            // Wait for success message to be visible
-            await new Promise(resolve => setTimeout(resolve, 1500));
-
-            // Return to sign in form with phone pre-filled
-            this.showForm('signin');
-
-            setTimeout(() => {
-                const signinPhoneInput = document.getElementById('signin-phone');
-                if (signinPhoneInput) signinPhoneInput.value = phoneForFill;
-
-                const signinPasswordInput = document.getElementById('signin-password');
-                if (signinPasswordInput) signinPasswordInput.value = '';
-
-                this.showAuthSuccess('signin-success',
-                    'Password reset successful! Please sign in with your new password.');
-
-                setTimeout(() => {
-                    if (signinPasswordInput) signinPasswordInput.focus();
-                }, 100);
-            }, 100);
-
+            this.setButtonLoading('forgot-btn', false);
+            this.showAuthSuccess('forgot-success',
+                'If an account exists for that email, a reset link has been sent. Check your inbox.');
         } catch (error) {
-            console.error('Password reset error:', error);
-            this.showAuthError('reset-error', 'Error: ' + error.message);
-            this.setButtonLoading('reset-password-btn', false);
+            this.setButtonLoading('forgot-btn', false);
+            if (error.code === 'auth/too-many-requests') {
+                this.showAuthError('forgot-error', 'Too many attempts. Please try again later.');
+            } else {
+                this.showAuthSuccess('forgot-success',
+                    'If an account exists for that email, a reset link has been sent.');
+            }
         }
     }
 
-    handleLostRecoveryCodes() {
-        this.showAuthError('recovery-code-error',
-            'If you have lost all recovery codes, please contact support with your account details for identity verification.');
+    async logout() {
+        console.log('Logging out...');
+        this.teardownStatusListener();
+        try { await this.auth.signOut(); } catch (e) { console.warn(e); }
+
+        ['currentUser', 'authToken', 'app_settings', 'user_preferences']
+            .forEach(k => localStorage.removeItem(k));
+
+        this.isAuthenticated = false;
+        this.currentUser = null;
+        this.userId = null;
+        this.encodedPhone = null;
+        // onAuthStateChanged fires and shows signin UI + emits authLogout
     }
 
-    updateAuthPasswordStrength(password) {
-        const strengthBar = document.getElementById('authPasswordStrengthBar');
-        const strengthText = document.getElementById('authPasswordStrengthText');
-
-        if (!strengthBar || !strengthText) return;
-
-        let strength = 0;
-        let width = '0%';
-        let color = 'var(--border)';
-        let text = 'Enter a password';
-
-        if (password.length > 0) {
-            if (password.length >= 6) strength += 1;
-            if (/[A-Z]/.test(password)) strength += 1;
-            if (/[0-9]/.test(password)) strength += 1;
-            if (/[^A-Za-z0-9]/.test(password)) strength += 1;
-
-            if (strength === 1) { width = '25%'; text = 'Weak'; color = '#ef4444'; }
-            else if (strength === 2) { width = '50%'; text = 'Fair'; color = '#f59e0b'; }
-            else if (strength === 3) { width = '75%'; text = 'Good'; color = '#3b82f6'; }
-            else if (strength >= 4) { width = '100%'; text = 'Strong'; color = '#10b981'; }
-            else { width = '10%'; text = 'Too short'; color = '#ef4444'; }
-        }
-
-        strengthBar.style.width = width;
-        strengthBar.style.backgroundColor = color;
-        strengthText.textContent = text;
-        strengthText.style.color = color;
-    }
-
-    // ========== RECOVERY CODES ==========
-    generateRecoveryCodes(count = 5) {
-        const codes = [];
-        for (let i = 0; i < count; i++) {
-            const code = Array(8).fill(0)
-                .map(() => Math.random().toString(36).charAt(2))
-                .join('')
-                .toUpperCase()
-                .replace(/O|I|0|1/g, () => Math.random().toString(36).charAt(2).toUpperCase());
-
-            codes.push({
-                code: code,
-                used: false,
-                createdAt: firebase.database.ServerValue.TIMESTAMP,
-                expiresAt: null
-            });
-        }
-        return codes;
-    }
-
-    downloadRecoveryCodes(codes) {
-        const content = `xDrive Recovery Codes
-Generated: ${new Date().toLocaleString()}
-
-===========================================
-IMPORTANT - SAVE THESE CODES
-===========================================
-
-Store this document securely. These codes are required for password recovery.
-
-===========================================
-RECOVERY CODES:
-${codes.map((codeObj, index) => `${index + 1}. ${codeObj.code}`).join('\n')}
-===========================================
-
-How to use recovery codes:
-- Each code can be used only once
-- You will need one code to reset your password
-- Store these codes securely
-- Generate new codes from your account settings
-- Never share your recovery codes with anyone
-
-===========================================
-Keep this file safe!`;
-
-        const blob = new Blob([content], { type: 'text/plain' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `xdrive-recovery-codes-${new Date().toISOString().split('T')[0]}.txt`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+    clearAuthData() {
+        this.teardownStatusListener();
+        ['currentUser', 'authToken', 'app_settings', 'user_preferences']
+            .forEach(k => localStorage.removeItem(k));
+        this.isAuthenticated = false;
+        this.currentUser = null;
+        this.userId = null;
+        this.encodedPhone = null;
     }
 
     // ========== UTILITIES ==========
-    encodePhone(phone) {
-        return phone.replace(/[^\d+]/g, '').replace(/\./g, ',').replace(/@/g, '-at-');
+    isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
     }
 
-    validatePassword(password) { return password.length >= 6; }
+    formatAuthError(error) {
+        const map = {
+            // ---- Sign-in: wrong password OR unknown email ----
+            // Firebase deliberately returns the SAME code for both to prevent
+            // email enumeration. Both legacy and current codes are covered.
+            'auth/invalid-login-credentials': 'Incorrect email or password.',
+            'auth/invalid-credential':        'Incorrect email or password.',
+            'auth/wrong-password':            'Incorrect email or password.',
+            'auth/user-not-found':            'No account found with this email.',
+
+            // ---- Other common auth errors ----
+            'auth/email-already-in-use':      'This email is already registered. Try signing in.',
+            'auth/invalid-email':             'Please enter a valid email address.',
+            'auth/weak-password':             'Password too weak. Use at least 6 characters.',
+            'auth/too-many-requests':         'Too many attempts. Please try again later.',
+            'auth/network-request-failed':    'Network error. Please check your connection.',
+            'auth/user-disabled':             'This account has been disabled.',
+            'auth/missing-email':             'Please enter your email address.',
+            'auth/operation-not-allowed':     'Email/password sign-in is not enabled. Contact support.',
+            'auth/unauthorized-domain':       'This domain is not authorized for Firebase Auth. Contact support.'
+        };
+        return map[error.code] || (error.message || 'An unexpected error occurred.');
+    }
+
+    setButtonLoading(buttonId, isLoading, loadingText = 'Loading...') {
+        const btn = document.getElementById(buttonId);
+        if (!btn) return;
+        if (isLoading) {
+            btn.disabled = true;
+            if (!btn.dataset.original) btn.dataset.original = btn.innerHTML;
+            btn.innerHTML = loadingText;
+        } else {
+            btn.disabled = false;
+            if (btn.dataset.original) {
+                btn.innerHTML = btn.dataset.original;
+                delete btn.dataset.original;
+            }
+        }
+    }
+
+    showAuthError(id, message) {
+        const el = document.getElementById(id);
+        if (el) { el.textContent = message; el.classList.remove('hidden'); }
+    }
+
+    showAuthSuccess(id, message) {
+        const el = document.getElementById(id);
+        if (el) { el.textContent = message; el.classList.remove('hidden'); }
+    }
+
+    clearAuthMessages() {
+        document.querySelectorAll('.alert.error, .alert.success')
+            .forEach(el => el.classList.add('hidden'));
+    }
 
     escapeHtml(s) {
-        if (!s) return '';
+        if (s == null) return '';
         const div = document.createElement('div');
         div.textContent = String(s);
         return div.innerHTML;
     }
 
-    getFormData(formType) {
-        if (formType === 'signin') {
-            return {
-                phone: document.getElementById('signin-phone').value.trim(),
-                password: document.getElementById('signin-password').value.trim()
-            };
-        } else if (formType === 'signup') {
-            return {
-                name: document.getElementById('signup-name').value.trim(),
-                phone: document.getElementById('signup-phone').value.trim(),
-                password: document.getElementById('signup-password').value.trim(),
-                confirm: document.getElementById('signup-confirm').value.trim()
-            };
-        }
-        return null;
-    }
-
-    setButtonLoading(buttonId, isLoading, loadingText = 'Loading...') {
-        const button = document.getElementById(buttonId);
-        if (!button) return;
-        if (isLoading) {
-            button.disabled = true;
-            button.innerHTML = loadingText;
-        } else {
-            button.disabled = false;
-            this.resetButton(buttonId);
-        }
-    }
-
-    resetButton(buttonId) {
-        const button = document.getElementById(buttonId);
-        if (!button) return;
-        const labels = {
-            'signin-btn': '<i class="fas fa-sign-in-alt"></i> Sign In',
-            'signup-btn': '<i class="fas fa-user-plus"></i> Create Account',
-            'verify-phone-btn': '<i class="fas fa-arrow-right"></i> Continue',
-            'verify-code-btn': '<i class="fas fa-check-circle"></i> Verify Code',
-            'reset-password-btn': '<i class="fas fa-rotate-left"></i> Reset Password'
-        };
-        button.innerHTML = labels[buttonId] || 'Submit';
-        button.disabled = false;
-    }
-
-    showAuthError(elementId, message) {
-        const element = document.getElementById(elementId);
-        if (element) {
-            element.textContent = message;
-            element.classList.remove('hidden');
-        }
-    }
-
-    showAuthSuccess(elementId, message) {
-        const element = document.getElementById(elementId);
-        if (element) {
-            element.textContent = message;
-            element.classList.remove('hidden');
-        }
-    }
-
-    clearAuthMessages() {
-        document.querySelectorAll('.alert.error, .alert.success').forEach(el => {
-            el.classList.add('hidden');
-        });
-    }
-
     // ========== AUTH UI ==========
     showAuthUI(initialForm = 'signin') {
-        console.log('Showing auth UI, initial form:', initialForm);
-
-        const mainContent = document.querySelector('.main-content');
-        const sidebar = document.querySelector('.sidebar');
+        const mainContent   = document.querySelector('.main-content');
+        const sidebar       = document.querySelector('.sidebar');
         const sidebarToggle = document.querySelector('.sidebar-toggle-fixed');
-
-        if (mainContent) mainContent.style.display = 'none';
-        if (sidebar) sidebar.style.display = 'none';
+        if (mainContent)   mainContent.style.display = 'none';
+        if (sidebar)       sidebar.style.display = 'none';
         if (sidebarToggle) sidebarToggle.style.display = 'none';
 
-        this.createAuthContainer();
-        if (!this.authContainer) return;
-
-        this.authContainer.style.display = 'flex';
-        this.renderAuthUI();
-
-        if (initialForm === 'applock') {
-            this.activateAppLockForm();
-        } else if (initialForm === 'signup') {
-            this.showForm('signup');
-        } else {
-            this.showForm('signin');
-        }
-    }
-
-    createAuthContainer() {
         if (!this.authContainer) {
             this.authContainer = document.createElement('div');
             this.authContainer.className = 'auth-overlay';
             this.authContainer.id = 'authOverlay';
             document.body.appendChild(this.authContainer);
         }
+        this.authContainer.style.display = 'flex';
+        this.renderAuthUI();
+        this.showForm(initialForm);
     }
 
     renderAuthUI() {
@@ -1233,70 +709,28 @@ Keep this file safe!`;
             <div class="auth-container">
                 <div class="auth-header">
                     <div class="app-title">
-                        <span class="material-icons" style="font-size: 24px;">health_and_safety</span>
+                        <span class="material-icons" style="font-size:24px;">health_and_safety</span>
                         <span>xDrive</span>
                     </div>
                     <p class="auth-subtitle">Secure Private Storage</p>
                 </div>
 
                 <div class="auth-card-modern">
-
-                    <!-- ========== APP LOCK FORM ========== -->
-                    <div id="applock-form" class="auth-form">
-                        <div class="auth-form-header">
-                            <h2>App Locked</h2>
-                            <a id="applock-signout" class="back-link-modern">
-                                <span class="material-icons">logout</span> Sign Out
-                            </a>
-                        </div>
-
-                        <p id="applock-subtitle" class="applock-subtitle">Enter your account password to continue</p>
-
-                        <div class="form-group">
-                            <label class="form-label" for="applock-unlock-code">Account Password</label>
-                            <div class="password-input-group">
-                                <input type="password" id="applock-unlock-code" class="form-input"
-                                    placeholder="Enter your account password"
-                                    autocomplete="current-password">
-                                <button type="button" class="toggle-pass-modern" data-target="applock-unlock-code">
-                                    <span class="material-icons">visibility_off</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div id="applock-error" class="alert error hidden"></div>
-
-                        <div class="form-actions">
-                            <button id="applock-unlock-btn" class="btn btn-primary">
-                                <i class="fas fa-lock-open"></i> Unlock
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- ========== SIGN IN FORM ========== -->
+                    <!-- SIGN IN -->
                     <div id="signin-form" class="auth-form">
-                        <div class="form-header">
-                            <h2>Sign In</h2>
-                        </div>
+                        <div class="form-header"><h2>Sign In</h2></div>
 
                         <div class="form-group">
-                            <label class="form-label" for="signin-phone">Phone Number</label>
-                            <input type="tel" id="signin-phone" class="form-input"
-                                placeholder="Enter your phone number"
-                                autocomplete="off"
-                                autocorrect="off"
-                                autocapitalize="off"
-                                spellcheck="false"
-                                name="signin-phone-no-autofill"
-                                required>
-                            <div id="signin-phone-status" class="phone-validator-status"></div>
+                            <label class="form-label" for="signin-email">Email</label>
+                            <input type="email" id="signin-email" class="form-input"
+                                placeholder="you@example.com" autocomplete="email" required>
                         </div>
 
                         <div class="form-group">
                             <label class="form-label" for="signin-password">Password</label>
                             <div class="password-input-group">
                                 <input type="password" id="signin-password" class="form-input"
-                                    placeholder="Enter your password">
+                                    placeholder="Enter your password" autocomplete="current-password">
                                 <button type="button" class="toggle-pass-modern" data-target="signin-password">
                                     <span class="material-icons">visibility_off</span>
                                 </button>
@@ -1326,7 +760,7 @@ Keep this file safe!`;
                         </div>
                     </div>
 
-                    <!-- ========== SIGN UP FORM ========== -->
+                    <!-- SIGN UP -->
                     <div id="signup-form" class="auth-form">
                         <div class="auth-form-header">
                             <h2>Create Account</h2>
@@ -1335,34 +769,37 @@ Keep this file safe!`;
                             </a>
                         </div>
 
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label" for="signup-name">Full Name *</label>
-                                <input type="text" id="signup-name" class="form-input"
-                                    placeholder="Enter your full name">
-                            </div>
+                        <div class="form-group">
+                            <label class="form-label" for="signup-name">Full Name *</label>
+                            <input type="text" id="signup-name" class="form-input"
+                                placeholder="Your name" autocomplete="name">
+                        </div>
 
-                            <div class="form-group">
-                                <label class="form-label" for="signup-phone">Phone Number *</label>
-                                <input type="tel" id="signup-phone" class="form-input"
-                                    placeholder="Enter phone number">
-                                <div id="signup-phone-status" class="phone-validator-status"></div>
-                            </div>
+                        <div class="form-group">
+                            <label class="form-label" for="signup-email">Email *</label>
+                            <input type="email" id="signup-email" class="form-input"
+                                placeholder="you@example.com" autocomplete="email">
+                        </div>
 
-                            <div class="form-group">
-                                <label class="form-label" for="signup-password">Password</label>
-                                <div class="password-input-group">
-                                    <input type="text" id="signup-password" class="form-input"
-                                        placeholder="Enter password">
-                                </div>
+                        <div class="form-group">
+                            <label class="form-label" for="signup-password">Password *</label>
+                            <div class="password-input-group">
+                                <input type="password" id="signup-password" class="form-input"
+                                    placeholder="At least 6 characters" autocomplete="new-password">
+                                <button type="button" class="toggle-pass-modern" data-target="signup-password">
+                                    <span class="material-icons">visibility_off</span>
+                                </button>
                             </div>
+                        </div>
 
-                            <div class="form-group">
-                                <label class="form-label" for="signup-confirm">Confirm Password</label>
-                                <div class="password-input-group">
-                                    <input type="text" id="signup-confirm" class="form-input"
-                                        placeholder="Confirm password">
-                                </div>
+                        <div class="form-group">
+                            <label class="form-label" for="signup-confirm">Confirm Password *</label>
+                            <div class="password-input-group">
+                                <input type="password" id="signup-confirm" class="form-input"
+                                    placeholder="Confirm password" autocomplete="new-password">
+                                <button type="button" class="toggle-pass-modern" data-target="signup-confirm">
+                                    <span class="material-icons">visibility_off</span>
+                                </button>
                             </div>
                         </div>
 
@@ -1380,347 +817,148 @@ Keep this file safe!`;
                         </div>
                     </div>
 
-                    <!-- ========== FORGOT PASSWORD CONTAINER ========== -->
-                    <div id="forgot-password-container" style="display:none;">
-
-                        <!-- Step 1: Phone Verification -->
-                        <div id="step1-phone" class="auth-form">
-                            <div class="auth-form-header">
-                                <h2>Reset Password</h2>
-                                <a id="back-to-signin-from-forgot" class="back-link-modern">
-                                    <span class="material-icons">arrow_back</span> Back
-                                </a>
-                            </div>
-
-                            <div class="info-card-modern">
-                                <span class="material-icons">info</span>
-                                <p>Enter your phone number to start the password recovery process.</p>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="form-label" for="recovery-phone">Phone Number</label>
-                                <input type="tel" id="recovery-phone" class="form-input"
-                                    placeholder="Enter your phone number" required>
-                                <div id="recovery-phone-status" class="phone-validator-status"></div>
-                            </div>
-
-                            <div id="recovery-phone-error" class="alert error hidden"></div>
-
-                            <div class="form-actions">
-                                <button id="verify-phone-btn" class="btn btn-primary">
-                                    <i class="fas fa-arrow-right"></i> Continue
-                                </button>
-                            </div>
+                    <!-- FORGOT PASSWORD -->
+                    <div id="forgot-form" class="auth-form">
+                        <div class="auth-form-header">
+                            <h2>Reset Password</h2>
+                            <a id="back-to-signin" class="back-link-modern">
+                                <span class="material-icons">arrow_back</span> Back
+                            </a>
                         </div>
 
-                        <!-- Step 2: Recovery Code -->
-                        <div id="step2-recovery-code" class="auth-form">
-                            <div class="auth-form-header">
-                                <h2>Enter Recovery Code</h2>
-                                <a id="back-to-phone" class="back-link-modern">
-                                    <span class="material-icons">arrow_back</span> Back
-                                </a>
-                            </div>
-
-                            <div class="info-card-modern">
-                                <span class="material-icons">info</span>
-                                <p>Enter one of your recovery codes. Each code can be used only once.</p>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="form-label" for="recovery-code">Recovery Code</label>
-                                <input type="text" id="recovery-code" class="form-input code-input"
-                                    placeholder="XXXXXXXX" maxlength="8"
-                                    style="text-transform: uppercase; font-family: monospace;">
-                                <div class="form-help-modern">8 characters (letters and numbers, no spaces)</div>
-                            </div>
-
-                            <div id="recovery-code-error" class="alert error hidden"></div>
-                            <div id="recovery-code-success" class="alert success hidden"></div>
-
-                            <div class="form-actions">
-                                <button id="verify-code-btn" class="btn btn-primary">
-                                    <i class="fas fa-check-circle"></i> Verify Code
-                                </button>
-                            </div>
-
-                            <div class="recovery-warning-modern">
-                                <a id="lost-codes-link" class="auth-link-modern warning-link">
-                                    Lost all recovery codes?
-                                </a>
-                            </div>
+                        <div class="info-card-modern">
+                            <span class="material-icons">info</span>
+                            <p>Enter the email you signed up with. We'll send a reset link.</p>
                         </div>
 
-                        <!-- Step 3: New Password -->
-                        <div id="step3-reset-password" class="auth-form">
-                            <div class="auth-form-header">
-                                <h2>Set New Password</h2>
-                            </div>
+                        <div class="form-group">
+                            <label class="form-label" for="forgot-email">Email</label>
+                            <input type="email" id="forgot-email" class="form-input"
+                                placeholder="you@example.com" autocomplete="email">
+                        </div>
 
-                            <div class="password-info-card-modern">
-                                <span class="material-icons">info</span>
-                                <div>
-                                    <h4>Password Requirements</h4>
-                                    <p>• Must be at least 6 characters long</p>
-                                    <p>• Use a strong, unique password</p>
-                                </div>
-                            </div>
+                        <div id="forgot-error" class="alert error hidden"></div>
+                        <div id="forgot-success" class="alert success hidden"></div>
 
-                            <div class="form-group">
-                                <label class="form-label" for="new-password">New Password</label>
-                                <div class="password-input-group">
-                                    <input type="password" id="new-password" class="form-input"
-                                        placeholder="Enter new password">
-                                    <button type="button" class="toggle-pass-modern" data-target="new-password">
-                                        <span class="material-icons">visibility_off</span>
-                                    </button>
-                                </div>
-                                <div class="password-strength-container-modern">
-                                    <div class="strength-bar-modern" id="authPasswordStrengthBar"></div>
-                                    <div class="strength-text-modern" id="authPasswordStrengthText">Enter a password</div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="form-label" for="confirm-new-password">Confirm New Password</label>
-                                <div class="password-input-group">
-                                    <input type="password" id="confirm-new-password" class="form-input"
-                                        placeholder="Confirm new password">
-                                    <button type="button" class="toggle-pass-modern" data-target="confirm-new-password">
-                                        <span class="material-icons">visibility_off</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div id="reset-error" class="alert error hidden"></div>
-                            <div id="reset-success" class="alert success hidden"></div>
-
-                            <div class="form-actions">
-                                <button id="reset-password-btn" class="btn btn-primary">
-                                    <i class="fas fa-rotate-left"></i> Reset Password
-                                </button>
-                            </div>
+                        <div class="form-actions">
+                            <button id="forgot-btn" class="btn btn-primary">
+                                <i class="fas fa-paper-plane"></i> Send Reset Link
+                            </button>
                         </div>
                     </div>
-
                 </div>
             </div>
         `;
 
         this.setupAuthEventListeners();
-        this.autoFillPhone();
     }
 
     setupAuthEventListeners() {
-        // Form navigation
-        const showSignup = document.getElementById('show-signup');
-        const showSignin = document.getElementById('show-signin');
-        const showSigninArrow = document.getElementById('show-signin-arrow');
+        document.getElementById('show-signup')?.addEventListener('click', () => this.showForm('signup'));
+        document.getElementById('show-signin')?.addEventListener('click', () => this.showForm('signin'));
+        document.getElementById('show-signin-arrow')?.addEventListener('click', () => this.showForm('signin'));
+        document.getElementById('show-forgot-password')?.addEventListener('click', () => this.showForm('forgot'));
+        document.getElementById('back-to-signin')?.addEventListener('click', () => this.showForm('signin'));
 
-        if (showSignup) showSignup.addEventListener('click', () => this.showForm('signup'));
-        if (showSignin) showSignin.addEventListener('click', () => this.showForm('signin'));
-        if (showSigninArrow) showSigninArrow.addEventListener('click', () => this.showForm('signin'));
-
-        // Forgot password link
-        const forgotLink = document.getElementById('show-forgot-password');
-        if (forgotLink) forgotLink.addEventListener('click', () => this.showForgotPassword());
-
-        // App Lock sign-out link
-        const appLockSignOut = document.getElementById('applock-signout');
-        if (appLockSignOut) appLockSignOut.addEventListener('click', () => this.logout());
-
-        // Password visibility toggles
         document.querySelectorAll('.toggle-pass-modern').forEach(btn => {
             btn.addEventListener('click', () => {
                 const input = document.getElementById(btn.getAttribute('data-target'));
                 const icon = btn.querySelector('.material-icons');
                 if (!input) return;
-                if (input.type === 'password') {
-                    input.type = 'text';
-                    icon.textContent = 'visibility';
-                } else {
-                    input.type = 'password';
-                    icon.textContent = 'visibility_off';
-                }
+                if (input.type === 'password') { input.type = 'text'; icon.textContent = 'visibility'; }
+                else { input.type = 'password'; icon.textContent = 'visibility_off'; }
             });
         });
 
-        // Buttons
-        const signupBtn = document.getElementById('signup-btn');
-        const signinBtn = document.getElementById('signin-btn');
-        if (signupBtn) signupBtn.addEventListener('click', () => this.handleSignup());
-        if (signinBtn) signinBtn.addEventListener('click', () => this.handleSignin());
+        document.getElementById('signin-btn')?.addEventListener('click', () => this.handleSignin());
+        document.getElementById('signup-btn')?.addEventListener('click', () => this.handleSignup());
+        document.getElementById('forgot-btn')?.addEventListener('click', () => this.handleForgotPassword());
 
-        const unlockBtn = document.getElementById('applock-unlock-btn');
-        if (unlockBtn) unlockBtn.addEventListener('click', () => this.handleAppLockUnlock());
-
-        // Phone validation
-        const signinPhone = document.getElementById('signin-phone');
-        if (signinPhone) {
-            signinPhone.addEventListener('input', () => {
-                PhoneValidator.updatePhoneValidation('signin-phone', 'signin-phone-status');
-                const phone = signinPhone.value.trim();
-                const validation = PhoneValidator.validatePhone(phone);
-                if (validation.valid) {
-                    this.checkAndShowDeactivationStatus(validation.normalized);
-                } else {
+        // Pre-signin deactivation hint (debounced lookup by email)
+        const emailInput = document.getElementById('signin-email');
+        if (emailInput) {
+            emailInput.addEventListener('input', () => {
+                if (this._emailWatcherTimer) clearTimeout(this._emailWatcherTimer);
+                const email = emailInput.value.trim();
+                if (!email || !this.isValidEmail(email)) {
                     document.getElementById('deactivation-status')?.classList.add('hidden');
+                    return;
                 }
+                this._emailWatcherTimer = setTimeout(
+                    () => this.checkAndShowDeactivationStatusOnSignin(email),
+                    500
+                );
             });
         }
 
-        const signupPhone = document.getElementById('signup-phone');
-        if (signupPhone) {
-            signupPhone.addEventListener('input', () => {
-                PhoneValidator.updatePhoneValidation('signup-phone', 'signup-phone-status');
-            });
+        // ⬇️ Use `onkeypress` (not addEventListener) so repeated renders don't leak handlers
+        if (this.authContainer) {
+            this.authContainer.onkeypress = (e) => {
+                if (e.key !== 'Enter') return;
+                if (document.getElementById('signin-form')?.classList.contains('active')) this.handleSignin();
+                else if (document.getElementById('signup-form')?.classList.contains('active')) this.handleSignup();
+                else if (document.getElementById('forgot-form')?.classList.contains('active')) this.handleForgotPassword();
+            };
         }
-
-        // Enter key support
-        document.addEventListener('keypress', (e) => {
-            if (e.key !== 'Enter') return;
-
-            const signupForm = document.getElementById('signup-form');
-            const signinForm = document.getElementById('signin-form');
-            const appLockForm = document.getElementById('applock-form');
-            const step1 = document.getElementById('step1-phone');
-            const step2 = document.getElementById('step2-recovery-code');
-            const step3 = document.getElementById('step3-reset-password');
-
-            if (signupForm?.classList.contains('active')) this.handleSignup();
-            else if (signinForm?.classList.contains('active')) this.handleSignin();
-            else if (appLockForm?.classList.contains('active')) this.handleAppLockUnlock();
-            else if (step1?.classList.contains('active')) this.verifyPhoneForRecovery();
-            else if (step2?.classList.contains('active')) this.verifyRecoveryCode();
-            else if (step3?.classList.contains('active')) this.resetPasswordWithCode();
-        });
     }
 
-    showForm(formType) {
-        // Hide all top-level forms
-        document.querySelectorAll('.auth-form').forEach(form => form.classList.remove('active'));
-
-        // Hide forgot password container
-        const forgotContainer = document.getElementById('forgot-password-container');
-        if (forgotContainer) forgotContainer.style.display = 'none';
-
-        // Show selected form
-        const formToShow = document.getElementById(`${formType}-form`);
-        if (formToShow) formToShow.classList.add('active');
-
+    showForm(type) {
+        document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+        document.getElementById(`${type}-form`)?.classList.add('active');
         this.clearAuthMessages();
-        document.getElementById('applock-error')?.classList.add('hidden');
-    }
-
-    autoFillPhone() {
-        // Intentionally blank — do not auto-fill the phone number on sign in
-    }
-
-    async checkAndShowDeactivationStatus(phone) {
-        if (!phone) return false;
-        const validation = PhoneValidator.validatePhone(phone);
-        if (!validation.valid) return false;
-        const encodedPhone = this.encodePhone(validation.normalized);
-
-        try {
-            const snapshot = await this.firebaseOperation(
-                this.getRef(`users/${encodedPhone}`).once('value'),
-                'Checking deactivation status'
-            );
-            if (!snapshot.exists()) return false;
-            const userData = snapshot.val();
-
-            if (userData.status === 'deactivated' && userData.deactivationEnd) {
-                const remainingMs = userData.deactivationEnd - Date.now();
-                if (remainingMs > 0) {
-                    const remainingDays = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
-                    const reactivationDate = new Date(userData.deactivationEnd).toLocaleDateString();
-
-                    const statusEl = document.getElementById('deactivation-status');
-                    const msgEl = document.getElementById('deactivation-message');
-                    if (statusEl && msgEl) {
-                        statusEl.classList.remove('hidden');
-                        msgEl.textContent =
-                            `Account deactivated for ${userData.deactivationDuration || 14} days. ` +
-                            `Reactivated on ${reactivationDate} (${remainingDays} days remaining).`;
-                    }
-                    return true;
-                }
-            }
-        } catch (error) {
-            console.error('Error checking deactivation status:', error);
-        }
-        document.getElementById('deactivation-status')?.classList.add('hidden');
-        return false;
+        setTimeout(() => document.querySelector(`#${type}-form input`)?.focus(), 100);
     }
 
     // ========== SUCCESS HANDLER ==========
     onAuthSuccess() {
         if (this.authContainer) this.authContainer.style.display = 'none';
 
-        const mainContent = document.querySelector('.main-content');
-        const sidebar = document.querySelector('.sidebar');
+        const mainContent   = document.querySelector('.main-content');
+        const sidebar       = document.querySelector('.sidebar');
         const sidebarToggle = document.querySelector('.sidebar-toggle-fixed');
-
-        if (mainContent) mainContent.style.display = 'block';
-        if (sidebar) sidebar.style.display = 'flex';
+        if (mainContent)   mainContent.style.display = 'block';
+        if (sidebar)       sidebar.style.display = 'flex';
         if (sidebarToggle) sidebarToggle.style.display = 'flex';
 
-        window.dispatchEvent(new CustomEvent('authSuccess', {
-            detail: { user: this.currentUser, encodedPhone: this.encodedPhone }
-        }));
+        const detail = {
+            user: this.currentUser,
+            userId: this.userId,
+            encodedPhone: this.userId,
+            homeDatabaseUrl: this.firebaseConfig.databaseURL
+        };
 
-        window.dispatchEvent(new CustomEvent('authReady', {
-            detail: { user: this.currentUser, encodedPhone: this.encodedPhone }
-        }));
+        window.dispatchEvent(new CustomEvent('authSuccess', { detail }));
+        window.dispatchEvent(new CustomEvent('authReady',   { detail }));
 
         if (window.sidebarManager) {
-            window.sidebarManager.loadUserData().then(() => {
-                window.sidebarManager.updateUserProfile();
-                window.sidebarManager.updateStorageInfo();
+            window.sidebarManager.loadUserData?.().then(() => {
+                window.sidebarManager.updateUserProfile?.();
+                window.sidebarManager.updateStorageInfo?.();
             });
         }
-
         if (window.settingsModule) {
-            window.settingsModule.setUserData(this.currentUser);
-            window.settingsModule.initFirebase();
+            window.settingsModule.setUserData?.(this.currentUser);
+            window.settingsModule.initFirebase?.();
         }
     }
 
-    // ========== LOGOUT ==========
-    logout() {
-        console.log('Logging out...');
+    // ========== GETTERS (old API preserved) ==========
+    isLoggedIn()       { return this.isAuthenticated && this.currentUser !== null; }
+    getUser()          { return this.currentUser; }
+    getDatabase()      { return this.db; }
+    getMasterDB()      { return this.masterDB; }
+    getAuth()          { return this.auth; }
+    getEncodedPhone()  { return this.userId; }
+    getUserId()        { return this.userId; }
 
-        localStorage.removeItem('currentUser');
-        localStorage.removeItem('authToken');
-
-        this.isAuthenticated = false;
-        this.currentUser = null;
-        this.encodedPhone = null;
-        this.isAppUnlocked = false;
-
-        this.showAuthUI('signin');
-
-        window.dispatchEvent(new CustomEvent('authLogout'));
+    encodePhone(p) {
+        if (!p) return null;
+        return String(p).replace(/[.#$\[\]\/]/g, '_');
     }
-
-    clearAuthData() {
-        const itemsToRemove = ['currentUser', 'authToken', 'app_settings', 'user_preferences'];
-        itemsToRemove.forEach(item => localStorage.removeItem(item));
-        this.isAuthenticated = false;
-        this.currentUser = null;
-        this.encodedPhone = null;
-    }
-
-    // ========== GETTERS ==========
-    isLoggedIn()         { return this.isAuthenticated && this.currentUser !== null; }
-    getUser()            { return this.currentUser; }
-    getDatabase()        { return this.db; }
-    getEncodedPhone()    { return this.encodedPhone; }
 }
 
 // ==============================================
-// SINGLE DATA MANAGER
+// DATA MANAGER (interface unchanged)
 // ==============================================
 class DataManager {
     constructor() {
@@ -1732,7 +970,6 @@ class DataManager {
         if (!authManager) { console.error('DataManager: Auth manager not available'); return; }
         this.authManager = authManager;
         this.initialized = true;
-        console.log('DataManager initialized');
     }
 
     getRef(path = '')         { return this.authManager?.getRef(path); }
@@ -1743,15 +980,15 @@ class DataManager {
     getUserFilesRef()         { return this.authManager?.getUserFilesRef(); }
     getUserStorageRef()       { return this.authManager?.getUserStorageRef(); }
 
-    async saveUserData(path, data)     { return await this.authManager?.saveUserData(path, data); }
-    async getUserData(path = '')       { return await this.authManager?.getUserData(path); }
-    async pushUserData(path, data)     { return await this.authManager?.pushUserData(path, data); }
-    async removeUserData(path)         { return await this.authManager?.removeUserData(path); }
+    async saveUserData(path, data) { return await this.authManager?.saveUserData(path, data); }
+    async getUserData(path = '')   { return await this.authManager?.getUserData(path); }
+    async pushUserData(path, data) { return await this.authManager?.pushUserData(path, data); }
+    async removeUserData(path)     { return await this.authManager?.removeUserData(path); }
 
-    isAuthenticated()       { return this.initialized && this.authManager?.isLoggedIn(); }
-    getCurrentUser()        { return this.authManager?.getUser(); }
-    getEncodedPhone()       { return this.authManager?.getEncodedPhone(); }
-    getDriveUserId()        { return this.authManager?.getDriveUserId(); }
+    isAuthenticated()  { return this.initialized && this.authManager?.isLoggedIn(); }
+    getCurrentUser()   { return this.authManager?.getUser(); }
+    getEncodedPhone()  { return this.authManager?.getEncodedPhone(); }
+    getDriveUserId()   { return this.authManager?.getDriveUserId(); }
     async getDriveFolderInfo() { return await this.authManager?.getDriveFolderInfo(); }
 }
 
@@ -1763,17 +1000,14 @@ const dataManager = new DataManager();
 window.dataManager = dataManager;
 
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('Initializing AuthDataManager...');
+    console.log('Initializing AuthDataManager (email auth)...');
     authDataManager = new AuthDataManager();
+
     window.authDataManager = authDataManager;
+    window.authModule      = authDataManager;
 
     dataManager.init(authDataManager);
 
-    window.addEventListener('authLogoutRequest', function() {
-        if (authDataManager) authDataManager.logout();
-    });
-
-    window.addEventListener('authSuccess', function() {
-        if (window.sidebarManager) window.sidebarManager.resetSidebar();
-    });
+    window.addEventListener('authLogoutRequest', () => authDataManager?.logout());
+    window.addEventListener('authSuccess', () => window.sidebarManager?.resetSidebar?.());
 });

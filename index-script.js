@@ -417,8 +417,23 @@ class xDriveApp {
         switch(pageId) {
             case 'home-page':
                 this.renderHome('home-container');
-                if (window.fileLibraryModule) {
-                    window.fileLibraryModule.render('home-file-library-container');
+                if (window.notesModule) {
+                    window.notesModule.render('notes-container');
+                }
+                break;
+            case 'share-page':
+                if (typeof shareModule !== 'undefined') {
+                    shareModule.render('share-container');
+                }
+                break;
+            case 'zipper-page':
+                if (typeof zipperModule !== 'undefined') {
+                    zipperModule.render('zipper-container');
+                }
+                break;
+            case 'credential-page':
+                if (typeof credentialManager !== 'undefined') {
+                    credentialManager.render('credential-container');
                 }
                 break;
             case 'settings-page':
@@ -450,19 +465,14 @@ class xDriveApp {
         const container = document.getElementById(containerId);
         if (!container) return;
         container.innerHTML = this.getHomeHTML();
-        this.attachHomeEventListeners();
     }
 
     getHomeHTML() {
         return `
             <div class="home-modern">
-                <div id="home-file-library-container"></div>
+                <div id="notes-container"></div>
             </div>
         `;
-    }
-
-    attachHomeEventListeners() {
-        // File Library renders itself
     }
 
     navigateToModule(moduleId) {

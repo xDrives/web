@@ -9,7 +9,8 @@
         <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
         <link rel="stylesheet" href="index-styles.css">
         <link rel="stylesheet" href="auth-styles.css">
-        <link rel="stylesheet" href="file-library-styles.css">
+        <link rel="stylesheet" href="notes-styles.css">
+        <link rel="stylesheet" href="zipper-styles.css">
         <link rel="stylesheet" href="settings-styles.css">
         <link rel="stylesheet" href="share-styles.css">
     </head>
@@ -29,8 +30,23 @@
                     <span class="separator-text">|</span>
                 </li>
                 <li class="menu-item active" data-page="home">
-                    <a href="#home" class="menu-link" data-tooltip="File Library">
-                        <span class="material-icons menu-icon">folder_open</span>
+                    <a href="#home" class="menu-link" data-tooltip="Notes">
+                        <span class="material-icons menu-icon">note</span>
+                    </a>
+                </li>
+                <li class="menu-item" data-page="zipper">
+                    <a href="#zipper" class="menu-link" data-tooltip="Zipper">
+                        <span class="material-icons menu-icon">lock</span>
+                    </a>
+                </li>
+                <li class="menu-item" data-page="share">
+                    <a href="#share" class="menu-link" data-tooltip="Share">
+                        <span class="material-icons menu-icon">share</span>
+                    </a>
+                </li>
+                <li class="menu-item" data-page="credential">
+                    <a href="#credential" class="menu-link" data-tooltip="Credential">
+                        <span class="material-icons menu-icon">key</span>
                     </a>
                 </li>
                 <li class="menu-item" data-page="settings">
@@ -59,6 +75,15 @@
             <section id="home-page" class="page-section active">
                 <div id="home-container"></div>
             </section>
+            <section id="zipper-page" class="page-section">
+                <div id="zipper-container"></div>
+            </section>
+            <section id="share-page" class="page-section">
+                <div id="share-container"></div>
+            </section>
+            <section id="credential-page" class="page-section">
+                <div id="credential-container"></div>
+            </section>
             <section id="settings-page" class="page-section">
                 <div id="settings-container"></div>
             </section>
@@ -69,19 +94,13 @@
         <script src="https://www.gstatic.com/firebasejs/9.0.2/firebase-auth-compat.js"></script>
         <script src="https://www.gstatic.com/firebasejs/9.0.2/firebase-database-compat.js"></script>
 
-        <!-- MEGA SDK (ES module) -->
-        <script type="module">
-        import { Storage, File } from 'https://cdn.jsdelivr.net/npm/megajs@1.3.9/+esm';
-        window.mega = { Storage, File };
-        window.dispatchEvent(new Event('megaReady'));
-        </script>
-
         <script src="index-script.js"></script>
         <script src="auth-module.js" defer></script>
         <script src="settings-module.js"></script>
 
-        <!-- Include Modules -->
-        <script src="file-library-module.js"></script>
-        <script src="phone-validator.js"></script>
+        <script src="notes-module.js"></script>
+        <script src="share-module.js"></script>
+        <script src="zipper-module.js"></script>
+        <script src="credential-manager.js"></script>
     </body>
 </html>
