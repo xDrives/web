@@ -131,7 +131,7 @@ class ShareModule {
                 }
 
                 if (snap.exists()) {
-                    const url = this._normalizeSiteUrl(snap.val());
+                    const url = this.normalizeSiteUrl(snap.val());
                     if (url) {
                         this.siteUrl = url;
                         console.log('[Share] Site URL (from DB):', this.siteUrl);
@@ -166,7 +166,7 @@ class ShareModule {
      * - trims whitespace
      * - adds https:// when a scheme is missing
      */
-    _normalizeSiteUrl(raw) {
+    normalizeSiteUrl(raw) {
         if (raw == null) return null;
         let url = String(raw).trim();
         if (!url) return null;
@@ -180,7 +180,7 @@ class ShareModule {
      * Guess the base URL of content.html from the current page.
      * Assumes content.html lives in the same directory as the current page.
      */
-    _inferSiteUrlFromLocation() {
+    inferSiteUrlFromLocation() {
         try {
             const { origin, pathname } = window.location;
             if (!origin || origin === 'null') return null;
@@ -195,7 +195,7 @@ class ShareModule {
     /** Synchronous accessor — always returns a value when possible. */
     getSiteUrlSync() {
         if (this.siteUrl) return this.siteUrl;
-        const inferred = this._inferSiteUrlFromLocation();
+        const inferred = this.inferSiteUrlFromLocation();
         if (inferred) {
             this.siteUrl = inferred;
             return inferred;
@@ -385,11 +385,11 @@ class ShareModule {
         // If we're already at 10 links, try to free exactly ONE slot by
         // removing a single destroyed/expired link. If nothing can be
         // freed, block creation with a clear message.
-        await this._ensureSlotAvailable(10);
+        await this.ensureSlotAvailable(10);
         const linkId = this.generateId();
         const now    = new Date().toISOString();
 
-        const photos = await this._buildPhotosForStorage(photoIds, options.onProgress);
+        const photos = await this.buildPhotosForStorage(photoIds, options.onProgress);
 
         const linkMeta = {
             id: linkId,
@@ -485,7 +485,8 @@ class ShareModule {
 
     updatePhotoUI() {
         const countEl = document.getElementById('selectedPhotoCount');
-        if (countEl) countEl.textContent = `${this.selectedPhotoIds.size} photo(s) selected`;
+        if (countEl) countEl.textContent =
+            `${this.selectedPhotoIds.size} photo(s) selected (max 5)`;
 
         this.renderPhotoSelectionGrid();
 
@@ -529,7 +530,7 @@ class ShareModule {
                 <div class="share-grid">
                     <div class="share-sidebar">
                         <div class="share-nav-item active" data-section="create">
-                            <i class="fas fa-plus-circle"></i><span>Create</span>
+                            <i class="fas fa-plus-circle" id="shareNavIcon"></i><span id="shareNavTitle">Create</span>
                         </div>
                         <div class="share-nav-item" data-section="links">
                             <i class="fas fa-link"></i><span>My Links</span>
@@ -540,29 +541,10 @@ class ShareModule {
                     </div>
 
                     <div class="share-content">
-                        <div id="shareSuccess" class="share-message success" style="display: none;">
-                            <i class="fas fa-check-circle"></i><span id="successMessage"></span>
-                        </div>
-                        <div id="shareError" class="share-message error" style="display: none;">
-                            <i class="fas fa-exclamation-circle"></i><span id="errorMessage"></span>
-                        </div>
-
                         <!-- CREATE SECTION -->
                         <div class="share-section" id="create-section">
                             <div class="share-card">
                                 <form id="createLinkForm">
-                                    <div class="section-card">
-                                        <div class="section-card-header">
-                                            <div class="section-card-title">
-                                                <i class="fas fa-plus-circle" id="shareFormHeaderIcon"></i>
-                                                <span id="shareFormHeaderTitle">Create Share Link</span>
-                                            </div>
-                                            <span class="section-card-badge" id="shareFormHeaderBadge">
-                                                Share text and photos together with password protection
-                                            </span>
-                                        </div>
-                                    </div>
-
                                     <!-- Content card: Title always visible, Text+Photos collapsible -->
                                     <div class="section-card">
                                         <div class="section-card-header">
@@ -584,7 +566,7 @@ class ShareModule {
                                             </div>
 
                                             <!-- Collapsible: Text Content + Photos -->
-                                            <div class="section-option share-section-toggle" data-action="content">
+                                            <div class="share-section-toggle" style="display: flex; align-items: center;" data-action="content">
                                                 <div class="section-option-info">
                                                     <div class="section-option-icon">
                                                         <i class="fas fa-photo-video"></i>
@@ -592,33 +574,33 @@ class ShareModule {
                                                     <div>
                                                         <div class="section-option-label">Text Content &amp; Photos</div>
                                                         <div class="section-option-desc">
-                                                            Optional text and images &nbsp;·&nbsp;
+                                                            Optional text or images &nbsp;·&nbsp;
                                                             <span id="selectedPhotoCount">0 photo(s) selected</span>
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <i class="fas fa-chevron-right action-indicator"></i>
+                                                <i class="fas fa-chevron-right action-indicator section-toggle-indicator"></i>
                                             </div>
 
-                                            <div class="section-option-container section-card-content"
-                                                id="contentContainer" style="display: none;">
-                                                <!-- Text content -->
-                                                <div class="form-group">
-                                                    <label class="form-label">Text Content (optional)</label>
-                                                    <textarea id="linkContent" class="form-textarea" rows="4"
-                                                            placeholder="Write anything you want to share..."></textarea>
-                                                </div>
+                                            <div id="contentContainer" style="display: none;">
+                                                <div class="section-divider"></div>
                                                 <!-- Photos sub-header -->
-                                                <div class="form-group" style="margin-top: 12px;">
+                                                <div class="form-group" style="margin-top: 4px;">
                                                     <label class="form-label">Photos to Share</label>
                                                 </div>
                                                 <div id="photoSelectionGrid" class="photo-selection-grid"></div>
-                                                <div id="emptyPhotosAction" style="margin-top: 12px;">
+                                                <div id="emptyPhotosAction">
                                                     <button type="button" id="uploadPhotosBtn" class="btn btn-primary">
                                                         <i class="fas fa-paperclip"></i> Add Photos
                                                     </button>
                                                     <input type="file" id="uploadPhotosInput" accept="image/*" multiple hidden>
-                                                    <div class="form-help">Attach images from your device – they will appear above.</div>
+                                                    <div class="form-help">Attach images from your device (max 5) – they will appear above.</div>
+                                                </div>
+                                                <!-- Text content -->
+                                                <div class="form-group">
+                                                    <label class="form-label">Text Content</label>
+                                                    <textarea id="linkContent" class="form-textarea" rows="4"
+                                                            placeholder="Write anything you want to share..."></textarea>
                                                 </div>
                                             </div>
                                         </div>
@@ -635,7 +617,6 @@ class ShareModule {
                                                 <i class="fas fa-lock"></i> End-to-End Encrypted
                                             </span>
                                         </div>
-
                                         <div class="section-option">
                                             <div class="section-option-info">
                                                 <div class="section-option-icon">
@@ -660,9 +641,7 @@ class ShareModule {
                                                 </button>
                                             </div>
                                         </div>
-
                                         <div class="section-divider"></div>
-
                                         <div class="section-option">
                                             <div class="section-option-info">
                                                 <div class="section-option-icon">
@@ -707,7 +686,7 @@ class ShareModule {
                                             <input type="number" id="maxViewersInput" class="form-input"
                                                 placeholder="e.g., 10" min="1" max="1000" value="10">
                                             <div class="form-help" style="margin-top: 4px;">
-                                                Max unique viewers (1–1000). New visitors will be blocked once reached.
+                                                Max unique viewers (1-100). New visitors will be blocked once reached.
                                             </div>
                                         </div>
                                         <div class="section-divider"></div>
@@ -735,96 +714,81 @@ class ShareModule {
                                     </div>
 
                                     <!-- Expiration Section -->
-                                    
-<!-- Expiration Section -->
-<div class="section-card expiration-card">
-    <div class="section-card-header">
-        <div class="section-card-title">
-            <i class="fas fa-calendar-alt"></i>
-            <span>Expiration</span>
-        </div>
-        <span class="section-card-badge">
-            <i class="fas fa-clock"></i> Max 7 days
-        </span>
-    </div>
-
-    <div class="section-card-content">
-        <div class="expiration-duration">
-
-            <!-- Days -->
-            <div class="expiration-unit">
-                <span class="expiration-unit-label">Days</span>
-                <div class="expiration-control">
-                    <button type="button" class="duration-btn"
-                        data-unit="days" data-delta="-1">−</button>
-                    <input type="number" id="durationDays"
-                        class="duration-input" value="0"
-                        min="0" max="7" readonly>
-                    <button type="button" class="duration-btn"
-                        data-unit="days" data-delta="1">+</button>
-                </div>
-            </div>
-
-            <!-- Hours -->
-            <div class="expiration-unit">
-                <span class="expiration-unit-label">Hours</span>
-                <div class="expiration-control">
-                    <button type="button" class="duration-btn"
-                        data-unit="hours" data-delta="-1">−</button>
-                    <input type="number" id="durationHours"
-                        class="duration-input" value="0"
-                        min="0" max="23" readonly>
-                    <button type="button" class="duration-btn"
-                        data-unit="hours" data-delta="1">+</button>
-                </div>
-            </div>
-
-            <!-- Minutes -->
-            <div class="expiration-unit">
-                <span class="expiration-unit-label">Minutes</span>
-                <div class="expiration-control">
-                    <button type="button" class="duration-btn"
-                        data-unit="minutes" data-delta="-1">−</button>
-                    <input type="number" id="durationMinutes"
-                        class="duration-input" value="0"
-                        min="0" max="59" readonly>
-                    <button type="button" class="duration-btn"
-                        data-unit="minutes" data-delta="1">+</button>
-                </div>
-            </div>
-
-            <!-- Seconds -->
-            <div class="expiration-unit">
-                <span class="expiration-unit-label">Seconds</span>
-                <div class="expiration-control">
-                    <button type="button" class="duration-btn"
-                        data-unit="seconds" data-delta="-1">−</button>
-                    <input type="number" id="durationSeconds"
-                        class="duration-input" value="0"
-                        min="0" max="59" readonly>
-                    <button type="button" class="duration-btn"
-                        data-unit="seconds" data-delta="1">+</button>
-                </div>
-            </div>
-
-        </div>
-
-        <div class="form-help expiration-help">
-            Countdown starts when you click Create
-            &nbsp;·&nbsp; all zeros = 7 days (default)
-        </div>
-
-        <!-- Computed expiry label -->
-        <div id="durationResult" class="expiration-result">
-            <i class="fas fa-hourglass-half"></i>
-            <span>Expires:</span>
-            <strong id="durationResultValue"></strong>
-            <span id="durationResultDuration"></span>
-        </div>
-    </div>
-</div>
-
-
+                                    <div class="section-card expiration-card">
+                                        <div class="section-card-header">
+                                            <div class="section-card-title">
+                                                <i class="fas fa-calendar-alt"></i>
+                                                <span>Expiration</span>
+                                            </div>
+                                            <span class="section-card-badge">
+                                                <i class="fas fa-clock"></i> Max 7 days
+                                            </span>
+                                        </div>
+                                        <div class="section-card-content">
+                                            <div class="expiration-duration">
+                                                <!-- Days -->
+                                                <div class="expiration-unit">
+                                                    <span class="expiration-unit-label">Days</span>
+                                                    <div class="expiration-control">
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="days" data-delta="-1">−</button>
+                                                        <input type="number" id="durationDays"
+                                                            class="duration-input" value="0"
+                                                            min="0" max="7" readonly>
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="days" data-delta="1">+</button>
+                                                    </div>
+                                                </div>
+                                                <!-- Hours -->
+                                                <div class="expiration-unit">
+                                                    <span class="expiration-unit-label">Hours</span>
+                                                    <div class="expiration-control">
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="hours" data-delta="-1">−</button>
+                                                        <input type="number" id="durationHours"
+                                                            class="duration-input" value="0"
+                                                            min="0" max="23" readonly>
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="hours" data-delta="1">+</button>
+                                                    </div>
+                                                </div>
+                                                <!-- Minutes -->
+                                                <div class="expiration-unit">
+                                                    <span class="expiration-unit-label">Minutes</span>
+                                                    <div class="expiration-control">
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="minutes" data-delta="-1">−</button>
+                                                        <input type="number" id="durationMinutes"
+                                                            class="duration-input" value="0"
+                                                            min="0" max="59" readonly>
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="minutes" data-delta="1">+</button>
+                                                    </div>
+                                                </div>
+                                                <!-- Seconds -->
+                                                <div class="expiration-unit">
+                                                    <span class="expiration-unit-label">Seconds</span>
+                                                    <div class="expiration-control">
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="seconds" data-delta="-1">−</button>
+                                                        <input type="number" id="durationSeconds"
+                                                            class="duration-input" value="0"
+                                                            min="0" max="59" readonly>
+                                                        <button type="button" class="duration-btn"
+                                                            data-unit="seconds" data-delta="1">+</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <!-- Computed expiry label -->
+                                            <div id="durationResult" class="expiration-result">
+                                                <i class="fas fa-hourglass-half"></i>
+                                                <span>Expires:</span>
+                                                <strong id="durationResultValue"></strong>
+                                                <span id="durationResultDuration">(7 days default)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="section-divider"></div>
                                     <div class="form-actions">
                                         <button type="submit" class="btn btn-primary" id="createLinkSubmitBtn">
                                             <i class="fas fa-link"></i> Create Share Link
@@ -857,40 +821,23 @@ class ShareModule {
                                 <div class="result-actions">
                                     <button class="btn btn-primary" id="copyResultLinkBtn"><i class="fas fa-copy"></i> Copy Link</button>
                                     <button class="btn btn-primary" id="shareResultLinkBtn"><i class="fas fa-share-alt"></i> Share Link</button>
-                                    <button class="btn btn-secondary" id="closeResultActionBtn"><i class="fas fa-times"></i> Close</button>
                                 </div>
                             </div>
                         </div>
 
                         <!-- MY LINKS SECTION -->
                         <div class="share-section" id="links-section">
-                            <div class="section-card">
-                                <div class="section-card-header">
-                                    <div class="section-card-title">
-                                        <i class="fas fa-link"></i>
-                                        <span>My Share Links</span>
-                                    </div>
-                                    <span class="section-card-badge">
-                                        <i class="fas fa-shield-alt"></i> Manage and track your shared links
-                                    </span>
-                                </div>
-                            </div>
                             <div id="linksListContainer"></div>
                         </div>
 
                         <!-- ABOUT SECTION -->
                         <div class="share-section" id="about-section">
-                            <div class="section-card">
-                                <div class="section-card-header">
-                                    <div class="section-card-title">
-                                        <i class="fas fa-info-circle"></i>
-                                        <span>About Secure Share</span>
-                                    </div>
-                                    <span class="section-card-badge">
-                                        <i class="fas fa-shield-alt"></i> Learn about security and features
-                                    </span>
-                                </div>
-                            </div>
+                        </div>
+                        <div id="shareSuccess" class="share-message success" style="display: none;">
+                            <i class="fas fa-check-circle"></i><span id="successMessage"></span>
+                        </div>
+                        <div id="shareError" class="share-message error" style="display: none;">
+                            <i class="fas fa-exclamation-circle"></i><span id="errorMessage"></span>
                         </div>
                     </div>
                 </div>
@@ -899,172 +846,168 @@ class ShareModule {
     }
 
     // ========== RENDER LINKS LIST ==========
-async renderLinksList() {
-    const container = document.getElementById('linksListContainer');
-    if (!container) return;
+    async renderLinksList() {
+        const container = document.getElementById('linksListContainer');
+        if (!container) return;
 
-    const links = Object.values(this.secureLinks);
-    if (links.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <i class="fas fa-unlink empty-state-icon"></i>
-                <p>No share links created yet</p>
-                <button class="btn btn-primary" id="goToCreateBtn">Create Your First Link</button>
-            </div>
-        `;
-        document.getElementById('goToCreateBtn')?.addEventListener('click', () => this.showSection('create'));
-        return;
-    }
-
-    let html = '';
-    const now = new Date();
-
-    for (let i = 0; i < links.length; i++) {
-        const link        = links[i];
-        const rowNumber   = i + 1;
-        const isExpired   = link.expiration && new Date(link.expiration) < now;
-        const isDestroyed = link.isDestroyed === true;
-        const isPending   = link.status === 'pending';
-        const isInactive  = isPending || isExpired || isDestroyed;
-        const secureUrl   = this.buildShareUrl(link.id);
-
-        const createdDate = `${new Date(link.createdAt).toLocaleDateString()} ${new Date(link.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        let expirationDisplay = 'Never';
-        if (link.expiration) {
-            const expDate = new Date(link.expiration);
-            expirationDisplay = `${expDate.toLocaleDateString()} ${expDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        }
-
-        const photoCount = (link.photos && link.photos.length) ? link.photos.length : 0;
-
-        // Content type label — append photo count when multiple
-        const hasText   = !!(link.textContent && link.textContent.trim());
-        const hasPhotos = photoCount > 0;
-        let contentTypeLabel = '—';
-        let contentTypeIcon  = 'fa-minus';
-
-        if (hasText && hasPhotos) { contentTypeLabel = 'Text + Photo'; contentTypeIcon = 'fa-photo-video'; }
-        else if (hasText)         { contentTypeLabel = 'Text';         contentTypeIcon = 'fa-file-alt';    }
-        else if (hasPhotos)       { contentTypeLabel = 'Photo';        contentTypeIcon = 'fa-image';       }
-
-        if (photoCount > 1) {
-            contentTypeLabel += `(${photoCount})`;
-        }
-
-        // Tint tokens (mirrors credential preview card)
-        const headerBg     = isInactive ? 'rgba(239, 68, 68, 0.1)' : 'rgba(33, 158, 188, 0.06);';
-        const headerBorder = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.1)';
-        const cellBg       = isInactive ? 'rgba(239,68,68,0.05)' : 'rgba(255,255,255,0.02)';
-        const cellBorder   = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.06)';
-        const textColor    = isInactive ? 'var(--danger)'        : 'var(--f-label)';
-
-        // Status pill (only show for non-active states)
-        let statusPill = '';
-        if (isPending) {
-            statusPill = `<span class="link-status-pill link-status-pending"><i class="fas fa-clock"></i><span>Pending</span></span>`;
-        } else if (isExpired) {
-            statusPill = `<span class="link-status-pill link-status-expired"><i class="fas fa-calendar-times"></i><span>Expired</span></span>`;
-        } else if (isDestroyed) {
-            statusPill = `<span class="link-status-pill link-status-destroyed"><i class="fas fa-trash-alt"></i><span>Destroyed</span></span>`;
-        }
-
-        // Feature badges
-        let featureBadges = '';
-        if (link.hasPassword)     featureBadges += `<span class="link-badge badge-password"><i class="fas fa-lock" style="color: ${textColor};"></i> Protected</span>`;
-        if (link.viewOnce)        featureBadges += `<span class="link-badge badge-viewonce"><i class="fas fa-eye-slash" style="color: ${textColor};"></i> View Once</span>`;
-        if (link.maxUniqueViewers) featureBadges += `<span class="link-badge badge-viewer-limit"><i class="fas fa-users" style="color: ${textColor};"></i> ${link.uniqueVisitors || 0}/${link.maxUniqueViewers} viewers</span>`;
-        if (link.watermarkText)   featureBadges += `<span class="link-badge badge-watermark"><i class="fas fa-copyright" style="color: ${textColor};"></i> Watermarked</span>`;
-
-        const urlSafe = this.escapeHtml(secureUrl);
-
-        html += `
-            <div class="link-preview-card" data-link-id="${link.id}">
-                <!-- ===== Row Header ===== -->
-                <div class="link-preview-header" style="background: ${headerBg}; border: 1px solid ${headerBorder};">
-                    <div class="link-preview-title-section">
-                        <div class="link-preview-number" style="color: ${textColor};">${rowNumber}.</div>
-                        <div class="link-preview-service">
-                            <i class="fas fa-share-alt" style="color: ${textColor};"></i>
-                            <span style="color: ${textColor};">${this.escapeHtml(link.title)}</span>
-                        </div>
-                        ${statusPill}
-                    </div>
-                    <div class="link-preview-actions">
-                        <button class="link-action-btn edit-link-btn" data-id="${link.id}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Edit Link">
-                            <i class="fas fa-pen" style="color: ${textColor};"></i>
-                        </button>
-                        <button class="link-action-btn share-link-btn" data-url="${urlSafe}" data-title="${this.escapeHtml(link.title)}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Share Link">
-                            <i class="fas fa-share-alt" style="color: ${textColor};"></i>
-                        </button>
-                        <button class="link-action-btn copy-link-btn" data-url="${urlSafe}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Copy Link">
-                            <i class="fas fa-link" style="color: ${textColor};"></i>
-                        </button>
-                        <button class="link-action-btn toggle-status-btn" data-id="${link.id}" data-status="${link.status || 'active'}" ${isExpired || isDestroyed ? 'disabled' : ''} title="${isExpired || isDestroyed || isPending ? 'Activate' : 'Pause'}">
-                            <i class="fas ${isPending ? 'fa-play-circle' : 'fa-pause-circle'}" style="color: ${textColor};"></i>
-                        </button>
-                        <button class="link-action-btn delete-link-btn" data-id="${link.id}" title="Delete Link">
-                            <i class="fas fa-trash" style="color: ${textColor};"></i>
-                        </button>
-                    </div>
+        const links = Object.values(this.secureLinks);
+        if (links.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-unlink empty-state-icon"></i>
+                    <p>No share links created yet</p>
+                    <button class="btn btn-primary" id="goToCreateBtn">Create Your First Link</button>
                 </div>
+            `;
+            document.getElementById('goToCreateBtn')?.addEventListener('click', () => this.showSection('create'));
+            return;
+        }
 
-                <!-- ===== Row Fields (2-col grid) ===== -->
-                <div class="link-preview-grid"
-                    style="border: 1px solid ${cellBorder}; background: ${cellBg}; border-radius: 0 0 4px 4px; overflow: hidden;">
+        let html = '';
+        const now = new Date();
 
-                    <!-- Type (left) -->
-                    <div class="link-preview-field link-preview-field-right">
-                        <i class="fas fa-calendar-alt" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Created:</span>
-                        <span class="link-field-value" style="color: ${textColor};">${createdDate}</span>
-                    </div>       
+        for (let i = 0; i < links.length; i++) {
+            const link        = links[i];
+            const rowNumber   = i + 1;
+            const isExpired   = link.expiration && new Date(link.expiration) < now;
+            const isDestroyed = link.isDestroyed === true;
+            const isPending   = link.status === 'pending';
+            const isInactive  = isPending || isExpired || isDestroyed;
+            const secureUrl   = this.buildShareUrl(link.id);
 
-                    <!-- Created (right) -->
-                    <div class="link-preview-field link-preview-field-left">
-                        <i class="fas ${contentTypeIcon}" style="color:${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Type:</span>
-                        <span class="link-field-value" style="color: ${textColor};">${contentTypeLabel}</span>
-                    </div>
+            const createdDate = `${new Date(link.createdAt).toLocaleDateString()} ${new Date(link.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            let expirationDisplay = 'Never';
+            if (link.expiration) {
+                const expDate = new Date(link.expiration);
+                expirationDisplay = `${expDate.toLocaleDateString()} ${expDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            }
 
-                    <!-- Views (left) -->
-                    <div class="link-preview-field link-preview-field-right">
-                        <i class="fas fa-clock" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Expires:</span>
-                        <span class="link-field-value" style="color: ${isExpired ? 'var(--danger)' : textColor};">${expirationDisplay}</span>
-                    </div>
+            const photoCount = (link.photos && link.photos.length) ? link.photos.length : 0;
 
-                    <!-- Expires (right) -->
-                    <div class="link-preview-field link-preview-field-left">
-                        <i class="fas fa-eye" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Views:</span>
-                        <span class="link-field-value" style="color: ${textColor};">${link.views || 0}</span>
-                    </div>
-                    
-                    <!-- Features (full-width) -->
-                    <div class="link-preview-field link-preview-field-full" style="border-top: 1px solid ${cellBorder};">
-                        <i class="fas fa-tags" style="color: ${textColor};"></i>
-                        <span class="link-field-label" style="color: ${textColor};">Features:</span>
-                        <div class="link-preview-badges" style="color: ${textColor};">
-                            ${featureBadges || '<span style="opacity: 0.6; font-style: italic; font-size: 0.7rem;">No features enabled</span>'}
+            // Content type label — append photo count when multiple
+            const hasText   = !!(link.textContent && link.textContent.trim());
+            const hasPhotos = photoCount > 0;
+            let contentTypeLabel = '—';
+            let contentTypeIcon  = 'fa-minus';
+
+            if (hasText && hasPhotos) { contentTypeLabel = 'Text + Photo'; contentTypeIcon = 'fa-photo-video'; }
+            else if (hasText)         { contentTypeLabel = 'Text';         contentTypeIcon = 'fa-file-alt';    }
+            else if (hasPhotos)       { contentTypeLabel = 'Photo';        contentTypeIcon = 'fa-image';       }
+
+            if (photoCount > 1) {
+                contentTypeLabel += `(${photoCount})`;
+            }
+
+            // Tint tokens (mirrors credential preview card)
+            const headerColor    = isInactive ? 'var(--danger)'        : 'var(--primary)';
+            const headerBg     = isInactive ? 'rgba(239, 68, 68, 0.1)' : 'rgba(33, 158, 188, 0.06);';
+            const headerBorder = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.1)';
+            const cellBg       = isInactive ? 'rgba(239,68,68,0.05)' : 'rgba(255,255,255,0.02)';
+            const cellBorder   = isInactive ? 'rgba(239,68,68,0.2)'  : 'rgba(255,255,255,0.06)';
+            const textColor    = isInactive ? 'var(--danger)'        : 'var(--f-label)';
+
+            // Status pill (only show for non-active states)
+            let statusPill = '';
+            if (isPending) {
+                statusPill = `<span class="link-status-pill link-status-pending"><i class="fas fa-clock"></i><span>Pending</span></span>`;
+            } else if (isExpired) {
+                statusPill = `<span class="link-status-pill link-status-expired"><i class="fas fa-calendar-times"></i><span>Expired</span></span>`;
+            } else if (isDestroyed) {
+                statusPill = `<span class="link-status-pill link-status-destroyed"><i class="fas fa-trash-alt"></i><span>Destroyed</span></span>`;
+            }
+
+            // Feature badges
+            let featureBadges = '';
+            if (link.hasPassword)     featureBadges += `<span class="link-badge badge-password"><i class="fas fa-lock" style="color: ${textColor};"></i> Protected</span>`;
+            if (link.viewOnce)        featureBadges += `<span class="link-badge badge-viewonce"><i class="fas fa-eye-slash" style="color: ${textColor};"></i> View Once</span>`;
+            if (link.maxUniqueViewers) featureBadges += `<span class="link-badge badge-viewer-limit"><i class="fas fa-users" style="color: ${textColor};"></i> ${link.uniqueVisitors || 0}/${link.maxUniqueViewers} viewers</span>`;
+            if (link.watermarkText)   featureBadges += `<span class="link-badge badge-watermark"><i class="fas fa-copyright" style="color: ${textColor};"></i> Watermarked</span>`;
+
+            const urlSafe = this.escapeHtml(secureUrl);
+
+            html += `
+                <div class="link-preview-card" data-link-id="${link.id}">
+                    <!-- ===== Row Header ===== -->
+                    <div class="link-preview-header" style="background: ${headerBg}; border: 1px solid ${headerBorder};">
+                        <div class="link-preview-title-section">
+                            <div class="link-preview-number" style="color: ${headerColor};">${rowNumber}.</div>
+                            <div class="link-preview-service">
+                                <i class="fas fa-share-alt" style="color: ${headerColor};"></i>
+                                <span style="color: ${headerColor};">${this.escapeHtml(link.title)}</span>
+                            </div>
+                            ${statusPill}
+                        </div>
+                        <div class="link-preview-actions">
+                            <button class="link-action-btn edit-link-btn" data-id="${link.id}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Edit Link">
+                                <i class="fas fa-pen" style="color: ${headerColor};"></i>
+                            </button>
+                            <button class="link-action-btn share-link-btn" data-url="${urlSafe}" data-title="${this.escapeHtml(link.title)}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Share Link">
+                                <i class="fas fa-share-alt" style="color: ${headerColor};"></i>
+                            </button>
+                            <button class="link-action-btn copy-link-btn" data-url="${urlSafe}" ${isExpired || isDestroyed || isPending ? 'disabled' : ''} title="Copy Link">
+                                <i class="fas fa-link" style="color: ${headerColor};"></i>
+                            </button>
+                            <button class="link-action-btn toggle-status-btn" data-id="${link.id}" data-status="${link.status || 'active'}" ${isExpired || isDestroyed ? 'disabled' : ''} title="${isExpired || isDestroyed || isPending ? 'Activate' : 'Pause'}">
+                                <i class="fas ${isPending ? 'fa-play-circle' : 'fa-pause-circle'}" style="color: ${headerColor};"></i>
+                            </button>
+                            <button class="link-action-btn delete-link-btn" data-id="${link.id}" title="Delete Link">
+                                <i class="fas fa-trash" style="color: ${headerColor};"></i>
+                            </button>
                         </div>
                     </div>
 
-                    <!-- Delete confirmation (unchanged) -->
-                    <div class="link-preview-delete" id="deleteSection_${link.id}" style="display: none;">
-                        <div class="warning-text">This action cannot be undone. The link will be permanently removed.</div>
-                        <div class="delete-buttons">
-                            <button class="btn btn-secondary cancel-delete-btn" data-id="${link.id}">Cancel</button>
-                            <button class="btn btn-danger confirm-delete-btn" data-id="${link.id}">Delete Permanently</button>
+                    <!-- ===== Row Fields (2-col grid) ===== -->
+                    <div class="link-preview-grid"
+                        style="border: 1px solid ${cellBorder}; background: ${cellBg}; border-radius: 0 0 4px 4px; overflow: hidden;">
+                        <!-- Type (left) -->
+                        <div class="link-preview-field">
+                            <i class="fas fa-calendar-alt" style="color: ${textColor};"></i>
+                            <span class="link-field-label" style="color: ${textColor};">Created:</span>
+                            <span class="link-field-value" style="color: ${textColor};">${createdDate}</span>
+                        </div>       
+                        <!-- Created (right) -->
+                        <div class="link-preview-field">
+                            <i class="fas ${contentTypeIcon}" style="color:${textColor};"></i>
+                            <span class="link-field-label" style="color: ${textColor};">Type:</span>
+                            <span class="link-field-value" style="color: ${textColor};">${contentTypeLabel}</span>
+                        </div>
+                        <!-- Views (left) -->
+                        <div class="link-preview-field">
+                            <i class="fas fa-clock" style="color: ${textColor};"></i>
+                            <span class="link-field-label" style="color: ${textColor};">Expires:</span>
+                            <span class="link-field-value" style="color: ${isExpired ? 'var(--danger)' : textColor};">${expirationDisplay}</span>
+                        </div>
+                        <!-- Expires (right) -->
+                        <div class="link-preview-field">
+                            <i class="fas fa-eye" style="color: ${textColor};"></i>
+                            <span class="link-field-label" style="color: ${textColor};">Views:</span>
+                            <span class="link-field-value" style="color: ${textColor};">${link.views || 0}</span>
+                        </div>
+                        <!-- Features (full-width) -->
+                        <div class="link-preview-field" style="grid-column: 1 / -1;">
+                            <i class="fas fa-tags" style="color: ${textColor};"></i>
+                            <span class="link-field-label" style="color: ${textColor};">Features:</span>
+                            <div class="link-preview-badges" style="color: ${textColor};">
+                                ${featureBadges || '<span style="opacity: 0.6; font-style: italic; font-size: 0.7rem;">No features enabled</span>'}
+                            </div>
+                        </div>
+
+                        <!-- Delete confirmation (unchanged) -->
+                        <div class="link-preview-delete" id="deleteSection_${link.id}" style="display: none;">
+                            <div class="warning-text">This action cannot be undone. The link will be permanently removed.</div>
+                            <div class="delete-buttons">
+                                <button class="btn btn-secondary cancel-delete-btn" data-id="${link.id}">Cancel</button>
+                                <button class="btn btn-danger confirm-delete-btn" data-id="${link.id}">Delete Permanently</button>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        `;
-    }
+            `;
+        }
 
-    container.innerHTML = html;
-    this.attachLinkEventListeners(container);
-}
+        container.innerHTML = html;
+        this.attachLinkEventListeners(container);
+    }
 
     attachLinkEventListeners(container) {
         container.querySelectorAll('.copy-link-btn').forEach(btn => {
@@ -1175,10 +1118,7 @@ async renderLinksList() {
 
     attachResultEvents() {
         const closeResult = () => this.hideResultSection();
-
         document.getElementById('closeResultBtn')?.addEventListener('click', closeResult);
-        document.getElementById('closeResultActionBtn')?.addEventListener('click', closeResult);
-
         document.getElementById('copyResultLinkBtn')?.addEventListener('click', async () => {
             const linkUrl = document.getElementById('resultLinkUrl')?.textContent;
             if (linkUrl) {
@@ -1244,7 +1184,7 @@ async renderLinksList() {
         // Duration is the only input. Zero → 7 days default on create,
         // or "keep the current expiration" when editing.
         const nowTime       = Date.now();
-        const durationTotal = this._getDurationTotal();
+        const durationTotal = this.getDurationTotal();
 
         if (durationTotal > 7 * 86400) {
             this.showError('Duration cannot exceed 7 days');
@@ -1272,8 +1212,19 @@ async renderLinksList() {
             this.showError('Title is too long (max 24 characters)');
             return;
         }
-        if (textContent && textContent.length > 50000) {
+                if (textContent && textContent.length > 50000) {
             this.showError('Text is too long. Maximum 50000 characters.');
+            return;
+        }
+
+        // ===== REQUIRED: at least text OR photos =====
+        const hasText   = !!(textContent && textContent.trim().length > 0);
+        const hasPhotos = this.selectedPhotoIds.size > 0;
+
+        if (!hasText && !hasPhotos) {
+            this.showError('Please add text content or at least one photo before creating a link.');
+            // Auto-open the Content section so the user can fix it right away
+            this.showShareSection('content');
             return;
         }
 
@@ -1371,7 +1322,7 @@ async renderLinksList() {
         if (wmText) wmText.value = 'Confidential';
 
         // Reset duration picker → result box falls back to "7 days default"
-        this._setDurationValues({});
+        this.setDurationValues({});
 
         const passwordToggle = document.getElementById('passwordProtectionToggle');
         if (passwordToggle) {
@@ -1399,7 +1350,7 @@ async renderLinksList() {
         const existingLink = this.secureLinks[linkId];
         if (!existingLink) throw new Error('Link not found');
 
-        const photos = await this._buildPhotosForStorage(photoIds, options.onProgress);
+        const photos = await this.buildPhotosForStorage(photoIds, options.onProgress);
 
         const updateData = {
             title,
@@ -1513,7 +1464,7 @@ async renderLinksList() {
         }
 
         // Edit uses the stored datetime directly; duration picker starts fresh
-        this._setDurationValues({});
+        this.setDurationValues({});
 
         this.selectedPhotoIds.clear();
         this.availablePhotos = [];
@@ -1576,19 +1527,16 @@ async renderLinksList() {
 
     setEditModeUI(isEditing) {
         // Swap section header between Create / Update
-        const headerIcon  = document.getElementById('shareFormHeaderIcon');
-        const headerTitle = document.getElementById('shareFormHeaderTitle');
-        const headerBadge = document.getElementById('shareFormHeaderBadge');
+        const navIcon  = document.getElementById('shareNavIcon');
+        const navTitle = document.getElementById('shareNavTitle');
 
-        if (headerIcon && headerTitle && headerBadge) {
+        if (navIcon && navTitle) {
             if (isEditing) {
-                headerIcon.className  = 'fas fa-edit';
-                headerTitle.textContent = 'Update Share Link';
-                headerBadge.textContent = 'Modify your existing share link';
+                navIcon.className  = 'fas fa-edit';
+                navTitle.textContent = 'Update Link';
             } else {
-                headerIcon.className  = 'fas fa-plus-circle';
-                headerTitle.textContent = 'Create Share Link';
-                headerBadge.textContent = 'Share text and photos together with password protection';
+                navIcon.className  = 'fas fa-plus-circle';
+                navTitle.textContent = 'Create';
             }
         }
         const submitBtn = document.getElementById('createLinkSubmitBtn');
@@ -1623,85 +1571,103 @@ async renderLinksList() {
         }
     }
 
-cancelEdit() {
-    this.editMode = false;
-    this.currentEditLinkId = null;
-    this.setEditModeUI(false);
-    this.availablePhotos = [];
-    this.selectedPhotoIds.clear();
-    this.updatePhotoUI();
-    this.hideShareSection('content');
-}
+    cancelEdit() {
+        this.editMode = false;
+        this.currentEditLinkId = null;
+        this.setEditModeUI(false);
+        this.availablePhotos = [];
+        this.selectedPhotoIds.clear();
+        this.updatePhotoUI();
+        this.hideShareSection('content');
+    }
 
     // ========== PHOTO UPLOAD (direct from device) ==========
-async handlePhotoUpload(fileList) {
-    if (!fileList || !fileList.length) return;
+    async handlePhotoUpload(fileList) {
+        if (!fileList || !fileList.length) return;
 
-    const MAX_INPUT_MB  = 25;               // reject absurdly large originals
-    const MAX_INPUT_BYTES = MAX_INPUT_MB * 1024 * 1024;
+        const MAX_INPUT_MB  = 25;               // reject absurdly large originals
+        const MAX_INPUT_BYTES = MAX_INPUT_MB * 1024 * 1024;
 
-    const allFiles = Array.from(fileList);
-    const imageFiles = allFiles.filter(f => f.type && f.type.startsWith('image/'));
+        const allFiles = Array.from(fileList);
+        const imageFiles = allFiles.filter(f => f.type && f.type.startsWith('image/'));
 
-    if (!imageFiles.length) {
-        this.showError('Please select image files only.');
-        return;
-    }
-
-    const tooBig = imageFiles.filter(f => f.size > MAX_INPUT_BYTES);
-    const usable = imageFiles.filter(f => f.size <= MAX_INPUT_BYTES);
-
-    if (!usable.length) {
-        this.showError(`All selected files exceed ${MAX_INPUT_MB} MB.`);
-        return;
-    }
-
-    const uploadBtn = document.getElementById('uploadPhotosBtn');
-    const originalBtnHtml = uploadBtn ? uploadBtn.innerHTML : '';
-
-    let added = 0;
-    for (let i = 0; i < usable.length; i++) {
-        const file = usable[i];
-
-        if (uploadBtn) {
-            uploadBtn.innerHTML =
-                `<i class="fas fa-spinner fa-spin"></i> Processing ${i + 1}/${usable.length}...`;
+        if (!imageFiles.length) {
+            this.showError('Please select image files only.');
+            return;
         }
 
-        try {
-            // Compress BEFORE storing — 1200px / JPEG 0.75 keeps DB payloads small
-            const dataUrl = await this._compressBlobToDataUrl(file, 1200, 0.75);
-            const id      = 'upload_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+        const tooBig = imageFiles.filter(f => f.size > MAX_INPUT_BYTES);
+        const usable = imageFiles.filter(f => f.size <= MAX_INPUT_BYTES);
 
-            this.availablePhotos.unshift({
-                id,
-                name:        file.name || 'upload.jpg',
-                url:         dataUrl,   // base64 data URI
-                dataUrl,                // explicit field (base64)
-                size:        file.size,
-                date:        new Date().toISOString(),
-                description: '',
-                source:      'upload'
-            });
-            this.selectedPhotoIds.add(id);
-            added++;
-        } catch (err) {
-            console.error('Upload conversion failed:', err);
-            this.showError(`Could not process ${file.name || 'file'}.`);
+        if (!usable.length) {
+            this.showError(`All selected files exceed ${MAX_INPUT_MB} MB.`);
+            return;
+        }
+
+        // ===== MAX PHOTOS PER LINK =====
+        const MAX_PHOTOS = 5;
+        const currentCount = this.availablePhotos.length;
+
+        if (currentCount >= MAX_PHOTOS) {
+            this.showError(`You can add up to ${MAX_PHOTOS} photos per link.`);
+            return;
+        }
+
+        const remainingSlots = MAX_PHOTOS - currentCount;
+        const filesToProcess = usable.slice(0, remainingSlots);
+        const skippedForLimit = usable.length - filesToProcess.length;
+
+        const uploadBtn = document.getElementById('uploadPhotosBtn');
+        const originalBtnHtml = uploadBtn ? uploadBtn.innerHTML : '';
+
+        let added = 0;
+        for (let i = 0; i < filesToProcess.length; i++) {
+            const file = filesToProcess[i];
+
+            if (uploadBtn) {
+                uploadBtn.innerHTML =
+                    `<i class="fas fa-spinner fa-spin"></i> Processing ${i + 1}/${filesToProcess.length}...`;
+            }
+
+            try {
+                // Compress BEFORE storing — 1200px / JPEG 0.75 keeps DB payloads small
+                const dataUrl = await this.compressBlobToDataUrl(file, 1200, 0.75);
+                const id      = 'upload_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+
+                this.availablePhotos.unshift({
+                    id,
+                    name:        file.name || 'upload.jpg',
+                    url:         dataUrl,   // base64 data URI
+                    dataUrl,                // explicit field (base64)
+                    size:        file.size,
+                    date:        new Date().toISOString(),
+                    description: '',
+                    source:      'upload'
+                });
+                this.selectedPhotoIds.add(id);
+                added++;
+            } catch (err) {
+                console.error('Upload conversion failed:', err);
+                this.showError(`Could not process ${file.name || 'file'}.`);
+            }
+        }
+
+        if (uploadBtn) uploadBtn.innerHTML = originalBtnHtml;
+        if (tooBig.length) {
+            this.showError(`${tooBig.length} file(s) exceed ${MAX_INPUT_MB} MB and were skipped.`);
+        }
+        if (skippedForLimit > 0) {
+            this.showError(
+                `Only ${MAX_PHOTOS} photos allowed per link. ` +
+                `${skippedForLimit} file(s) were skipped.`
+            );
+        }
+
+        if (added > 0) {
+            this.updatePhotoUI();
+            this.showSuccess(`${added} photo(s) uploaded.`);
         }
     }
-
-    if (uploadBtn) uploadBtn.innerHTML = originalBtnHtml;
-
-    if (tooBig.length) {
-        this.showError(`${tooBig.length} file(s) exceed ${MAX_INPUT_MB} MB and were skipped.`);
-    }
-
-    if (added > 0) {
-        this.updatePhotoUI();
-        this.showSuccess(`${added} photo(s) uploaded.`);
-    }
-}
 
     // ========== SHARE LINK ==========
     async shareLink(url, title = 'Shared Content') {
@@ -1829,7 +1795,7 @@ async handlePhotoUpload(fileList) {
             btn.addEventListener('click', () => {
                 const unit  = btn.getAttribute('data-unit');
                 const delta = parseInt(btn.getAttribute('data-delta'), 10);
-                this._adjustDuration(unit, delta);
+                this.adjustDuration(unit, delta);
             });
         });
 
@@ -1856,6 +1822,15 @@ async handlePhotoUpload(fileList) {
             });
         }
 
+        // ===== LIMIT UNIQUE VIEWERS =====
+        const maxViewersToggle    = document.getElementById('maxViewersToggle');
+        const maxViewersContainer = document.getElementById('maxViewersContainer');
+        if (maxViewersToggle && maxViewersContainer) {
+            maxViewersToggle.addEventListener('change', (e) => {
+                maxViewersContainer.style.display = e.target.checked ? 'block' : 'none';
+            });
+        }
+
         // ===== COLLAPSIBLE SECTIONS (Content + Duration) =====
         // Wires the chevron toggles on both the Content and Duration pickers.
         this.setupCollapsibleSections();
@@ -1863,181 +1838,181 @@ async handlePhotoUpload(fileList) {
 
 
     // ========== PHOTO → BASE64 (Realtime DB storage) ==========
-/**
- * Convert a photo URL into a compressed base64 data URL.
- * - If `url` is already a data URI, returns it untouched (idempotent).
- * - Otherwise fetches the remote image, resizes to `maxWidth` and
- *   re-encodes as JPEG (or PNG) to keep DB payloads small.
- */
-async _photoUrlToDataUrl(url, maxWidth = 1200, quality = 0.75) {
-    if (!url || typeof url !== 'string') return url;
-    if (url.startsWith('data:')) return url;
+    /**
+     * Convert a photo URL into a compressed base64 data URL.
+     * - If `url` is already a data URI, returns it untouched (idempotent).
+     * - Otherwise fetches the remote image, resizes to `maxWidth` and
+     *   re-encodes as JPEG (or PNG) to keep DB payloads small.
+     */
+    async photoUrlToDataUrl(url, maxWidth = 1200, quality = 0.75) {
+        if (!url || typeof url !== 'string') return url;
+        if (url.startsWith('data:')) return url;
 
-    try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const blob = await response.blob();
-        return await this._compressBlobToDataUrl(blob, maxWidth, quality);
-    } catch (err) {
-        console.error('[Share] Photo conversion failed, trying raw base64:', err);
         try {
             const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const blob = await response.blob();
-            return await this._blobToDataUrl(blob);
-        } catch (err2) {
-            console.error('[Share] Photo fallback conversion failed:', err2);
-            return url; // last resort — keep original URL
+            return await this.compressBlobToDataUrl(blob, maxWidth, quality);
+        } catch (err) {
+            console.error('[Share] Photo conversion failed, trying raw base64:', err);
+            try {
+                const response = await fetch(url);
+                const blob = await response.blob();
+                return await this.blobToDataUrl(blob);
+            } catch (err2) {
+                console.error('[Share] Photo fallback conversion failed:', err2);
+                return url; // last resort — keep original URL
+            }
         }
     }
-}
 
-_blobToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-    });
-}
-
-_compressBlobToDataUrl(blob, maxWidth, quality) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            const img = new Image();
-            img.onload = () => {
-                try {
-                    let w = img.naturalWidth || img.width;
-                    let h = img.naturalHeight || img.height;
-                    if (!w || !h) return reject(new Error('Invalid image dimensions'));
-                    if (w > maxWidth) {
-                        h = Math.round(h * maxWidth / w);
-                        w = maxWidth;
-                    }
-                    const canvas = document.createElement('canvas');
-                    canvas.width = w;
-                    canvas.height = h;
-                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-
-                    const isPng = blob.type === 'image/png';
-                    const mime = isPng ? 'image/png' : 'image/jpeg';
-                    resolve(canvas.toDataURL(mime, isPng ? undefined : quality));
-                } catch (e) {
-                    reject(e);
-                }
-            };
-            img.onerror = () => reject(new Error('Image load failed'));
-            img.src = reader.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-    });
-}
-
-/**
- * Build the `photos[]` array that will be written to the DB.
- * Every entry carries `url` AND `dataUrl` (both = base64 data URI).
- * URLs that are already base64 are passed through without re-encoding.
- */
-async _buildPhotosForStorage(photoIds, onProgress) {
-    const photos = [];
-    const total = photoIds.length;
-
-    for (let i = 0; i < total; i++) {
-        const photo = this.availablePhotos.find(p => p.id === photoIds[i]);
-        if (!photo) continue;
-
-        if (onProgress) onProgress(i + 1, total);
-
-        const sourceUrl = photo.dataUrl || photo.url;
-        const dataUrl = await this._photoUrlToDataUrl(sourceUrl);
-
-        photos.push({
-            id: photo.id,
-            name: photo.name,
-            url: dataUrl,        // base64 data URI
-            dataUrl: dataUrl,    // explicit field
-            size: photo.size,
-            date: photo.date,
-            description: photo.description || '',
-            source: photo.source || 'library'   // ← NEW: 'upload' | 'library'
+    blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
         });
     }
-    return photos;
-}
 
-// Format a Date as the LOCAL "YYYY-MM-DDTHH:mm" string
-// that <input type="datetime-local"> actually expects.
-_toLocalDatetimeString(date) {
-    const y  = date.getFullYear();
-    const mo = String(date.getMonth() + 1).padStart(2, '0');
-    const d  = String(date.getDate()).padStart(2, '0');
-    const h  = String(date.getHours()).padStart(2, '0');
-    const mi = String(date.getMinutes()).padStart(2, '0');
-    return `${y}-${mo}-${d}T${h}:${mi}`;
-}
+    compressBlobToDataUrl(blob, maxWidth, quality) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        let w = img.naturalWidth || img.width;
+                        let h = img.naturalHeight || img.height;
+                        if (!w || !h) return reject(new Error('Invalid image dimensions'));
+                        if (w > maxWidth) {
+                            h = Math.round(h * maxWidth / w);
+                            w = maxWidth;
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
 
-// ========== COLLAPSIBLE SECTIONS (Danger Zone pattern) ==========
-setupCollapsibleSections() {
-    document.querySelectorAll('.share-section-toggle').forEach(toggle => {
-        if (toggle._shareToggleHandler) {
-            toggle.removeEventListener('click', toggle._shareToggleHandler);
+                        const isPng = blob.type === 'image/png';
+                        const mime = isPng ? 'image/png' : 'image/jpeg';
+                        resolve(canvas.toDataURL(mime, isPng ? undefined : quality));
+                    } catch (e) {
+                        reject(e);
+                    }
+                };
+                img.onerror = () => reject(new Error('Image load failed'));
+                img.src = reader.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    /**
+     * Build the `photos[]` array that will be written to the DB.
+     * Every entry carries `url` AND `dataUrl` (both = base64 data URI).
+     * URLs that are already base64 are passed through without re-encoding.
+     */
+    async buildPhotosForStorage(photoIds, onProgress) {
+        const photos = [];
+        const total = photoIds.length;
+
+        for (let i = 0; i < total; i++) {
+            const photo = this.availablePhotos.find(p => p.id === photoIds[i]);
+            if (!photo) continue;
+
+            if (onProgress) onProgress(i + 1, total);
+
+            const sourceUrl = photo.dataUrl || photo.url;
+            const dataUrl = await this.photoUrlToDataUrl(sourceUrl);
+
+            photos.push({
+                id: photo.id,
+                name: photo.name,
+                url: dataUrl,        // base64 data URI
+                dataUrl: dataUrl,    // explicit field
+                size: photo.size,
+                date: photo.date,
+                description: photo.description || '',
+                source: photo.source || 'library'   // ← NEW: 'upload' | 'library'
+            });
         }
-        toggle._shareToggleHandler = (e) => {
-            e.preventDefault();
-            this.toggleShareSection(toggle.getAttribute('data-action'));
-        };
-        toggle.addEventListener('click', toggle._shareToggleHandler);
-    });
-}
-
-toggleShareSection(action) {
-    const container = document.getElementById(`${action}Container`);
-    const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
-    if (!container) return;
-
-    const isHidden = (container.style.display === 'none' || !container.style.display);
-    container.style.display = isHidden ? 'block' : 'none';
-
-    const chevron = toggle?.querySelector('.action-indicator');
-    if (chevron) {
-        chevron.style.transition = 'transform 0.2s ease';
-        chevron.style.transform  = isHidden ? 'rotate(90deg)' : 'rotate(0deg)';
+        return photos;
     }
 
-    if (isHidden) {
-        container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Format a Date as the LOCAL "YYYY-MM-DDTHH:mm" string
+    // that <input type="datetime-local"> actually expects.
+    _toLocalDatetimeString(date) {
+        const y  = date.getFullYear();
+        const mo = String(date.getMonth() + 1).padStart(2, '0');
+        const d  = String(date.getDate()).padStart(2, '0');
+        const h  = String(date.getHours()).padStart(2, '0');
+        const mi = String(date.getMinutes()).padStart(2, '0');
+        return `${y}-${mo}-${d}T${h}:${mi}`;
     }
-}
 
-showShareSection(action) {
-    const container = document.getElementById(`${action}Container`);
-    const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
-    if (!container) return;
-    container.style.display = 'block';
-    const chevron = toggle?.querySelector('.action-indicator');
-    if (chevron) {
-        chevron.style.transition = 'transform 0.2s ease';
-        chevron.style.transform  = 'rotate(90deg)';
+    // ========== COLLAPSIBLE SECTIONS (Danger Zone pattern) ==========
+    setupCollapsibleSections() {
+        document.querySelectorAll('.share-section-toggle').forEach(toggle => {
+            if (toggle._shareToggleHandler) {
+                toggle.removeEventListener('click', toggle._shareToggleHandler);
+            }
+            toggle._shareToggleHandler = (e) => {
+                e.preventDefault();
+                this.toggleShareSection(toggle.getAttribute('data-action'));
+            };
+            toggle.addEventListener('click', toggle._shareToggleHandler);
+        });
     }
-}
 
-hideShareSection(action) {
-    const container = document.getElementById(`${action}Container`);
-    const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
-    if (!container) return;
-    container.style.display = 'none';
-    const chevron = toggle?.querySelector('.action-indicator');
-    if (chevron) {
-        chevron.style.transition = 'transform 0.2s ease';
-        chevron.style.transform  = 'rotate(0deg)';
+    toggleShareSection(action) {
+        const container = document.getElementById(`${action}Container`);
+        const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
+        if (!container) return;
+
+        const isHidden = (container.style.display === 'none' || !container.style.display);
+        container.style.display = isHidden ? 'block' : 'none';
+
+        const chevron = toggle?.querySelector('.action-indicator');
+        if (chevron) {
+            chevron.style.transition = 'transform 0.2s ease';
+            chevron.style.transform  = isHidden ? 'rotate(90deg)' : 'rotate(0deg)';
+        }
+
+        if (isHidden) {
+            container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     }
-}
 
-isShareSectionOpen(action) {
-    const container = document.getElementById(`${action}Container`);
-    return !!container && container.style.display !== 'none';
-}
+    showShareSection(action) {
+        const container = document.getElementById(`${action}Container`);
+        const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
+        if (!container) return;
+        container.style.display = 'block';
+        const chevron = toggle?.querySelector('.action-indicator');
+        if (chevron) {
+            chevron.style.transition = 'transform 0.2s ease';
+            chevron.style.transform  = 'rotate(90deg)';
+        }
+    }
+
+    hideShareSection(action) {
+        const container = document.getElementById(`${action}Container`);
+        const toggle    = document.querySelector(`.share-section-toggle[data-action="${action}"]`);
+        if (!container) return;
+        container.style.display = 'none';
+        const chevron = toggle?.querySelector('.action-indicator');
+        if (chevron) {
+            chevron.style.transition = 'transform 0.2s ease';
+            chevron.style.transform  = 'rotate(0deg)';
+        }
+    }
+
+    isShareSectionOpen(action) {
+        const container = document.getElementById(`${action}Container`);
+        return !!container && container.style.display !== 'none';
+    }
 
 
     // ========== LINK LIMIT HELPERS ==========
@@ -2046,7 +2021,7 @@ isShareSectionOpen(action) {
      * If `maxLinks` is already reached, delete exactly ONE destroyed/expired
      * link (preferring destroyed) to free a slot. If none can be freed, throw.
      */
-    async _ensureSlotAvailable(maxLinks) {
+    async ensureSlotAvailable(maxLinks) {
         const currentCount = Object.keys(this.secureLinks).length;
         if (currentCount < maxLinks) return;
 
@@ -2098,7 +2073,7 @@ isShareSectionOpen(action) {
 
 
         // ========== DURATION PICKER HELPERS ==========
-    _getDurationTotal() {
+    getDurationTotal() {
         const d = parseInt(document.getElementById('durationDays')?.value,    10) || 0;
         const h = parseInt(document.getElementById('durationHours')?.value,   10) || 0;
         const m = parseInt(document.getElementById('durationMinutes')?.value, 10) || 0;
@@ -2106,16 +2081,16 @@ isShareSectionOpen(action) {
         return d * 86400 + h * 3600 + m * 60 + s;
     }
 
-    _setDurationValues({ days = 0, hours = 0, minutes = 0, seconds = 0 } = {}) {
+    setDurationValues({ days = 0, hours = 0, minutes = 0, seconds = 0 } = {}) {
         const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
         set('durationDays',    days);
         set('durationHours',   hours);
         set('durationMinutes', minutes);
         set('durationSeconds', seconds);
-        this._updateDurationPreview();
+        this.updateDurationPreview();
     }
 
-    _adjustDuration(unit, delta) {
+    adjustDuration(unit, delta) {
         const idMap  = { days: 'durationDays', hours: 'durationHours',
                          minutes: 'durationMinutes', seconds: 'durationSeconds' };
         const secMap = { days: 86400, hours: 3600, minutes: 60, seconds: 1 };
@@ -2132,23 +2107,23 @@ isShareSectionOpen(action) {
 
         // Enforce the 7-day total cap when increasing
         if (delta > 0) {
-            const headroom    = 7 * 86400 - this._getDurationTotal();
+            const headroom    = 7 * 86400 - this.getDurationTotal();
             const maxIncrease = Math.floor(headroom / secMap[unit]);
             if (maxIncrease < delta) newVal = currentVal + Math.max(0, maxIncrease);
         }
 
         el.value = newVal;
-        this._updateDurationPreview();
+        this.updateDurationPreview();
 
         // If a real duration is now set, clear the datetime (mutual exclusivity)
-        if (this._getDurationTotal() > 0) {
+        if (this.getDurationTotal() > 0) {
             const dt = document.getElementById('expirationDate');
             if (dt) dt.value = '';
         }
     }
 
-    _updateDurationPreview() {
-        const total     = this._getDurationTotal();
+    updateDurationPreview() {
+        const total     = this.getDurationTotal();
         const resultBox = document.getElementById('durationResult');
         const resultVal = document.getElementById('durationResultValue');
         const resultDur = document.getElementById('durationResultDuration');
@@ -2158,7 +2133,7 @@ isShareSectionOpen(action) {
 
         if (total > 0) {
             when          = new Date(Date.now() + total * 1000);
-            durationLabel = `(${this._formatDurationShort(total)} from now)`;
+            durationLabel = `(${this.formatDurationShort(total)} from now)`;
         } else if (this.editMode && this.currentEditLinkId) {
             const existing = this.secureLinks[this.currentEditLinkId];
             if (existing?.expiration) {
@@ -2174,11 +2149,11 @@ isShareSectionOpen(action) {
         }
 
         if (resultBox) resultBox.style.display = 'flex';
-        if (resultVal) resultVal.textContent   = this._formatExpiryLabel(when);
+        if (resultVal) resultVal.textContent   = this.formatExpiryLabel(when);
         if (resultDur) resultDur.textContent   = durationLabel;
     }
 
-    _formatDurationShort(total) {
+    formatDurationShort(total) {
         const d = Math.floor(total / 86400);
         const h = Math.floor((total % 86400) / 3600);
         const m = Math.floor((total % 3600) / 60);
@@ -2191,7 +2166,7 @@ isShareSectionOpen(action) {
         return parts.join(' ') || '0s';
     }
 
-    _formatExpiryLabel(date) {
+    formatExpiryLabel(date) {
         const now      = new Date();
         const tomorrow = new Date(now);
         tomorrow.setDate(tomorrow.getDate() + 1);
