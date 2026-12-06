@@ -847,20 +847,14 @@ class ShareModule {
 
         <!-- Computed expiry label -->
         <div id="durationResult"
-    style="display: flex; margin-top: 6px; font-size: 12px; align-items: flex-start; gap: 4px;">
-
-    <i class="fas fa-hourglass-half"
-       style="opacity: 0.7; font-size: 12px; margin-top: 2px;"></i>
-
-    <span>Expires:</span>
-
-
-        <strong id="durationResultValue" style="font-weight: 600;"></strong>
-
-        <span id="durationResultDuration"
-            style="opacity: 0.55; font-size: 10px;"></span>
-   
-</div>
+            style="display: flex; margin-top: 8px;
+                   font-size: 13px; align-items: center; gap: 4px;">
+            <i class="fas fa-hourglass-half" style="opacity: 0.7; font-size: 12px;"></i>
+            <span>Expires:</span>
+            <strong id="durationResultValue" style="font-weight: 600;"></strong>
+            <span id="durationResultDuration"
+                style="opacity: 0.55; font-size: 10px; margin-left: auto;"></span>
+        </div>
     </div>
 </div>
 
