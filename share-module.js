@@ -735,9 +735,9 @@ class ShareModule {
                                     </div>
 
                                     <!-- Expiration Section -->
-                                    <!-- Expiration Section -->
+                                    
 <!-- Expiration Section -->
-<div class="section-card">
+<div class="section-card expiration-card">
     <div class="section-card-header">
         <div class="section-card-title">
             <i class="fas fa-calendar-alt"></i>
@@ -749,114 +749,81 @@ class ShareModule {
     </div>
 
     <div class="section-card-content">
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between;">
+        <div class="expiration-duration">
+
             <!-- Days -->
-            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;
-                        flex: 1; min-width: 68px;">
-                <span style="font-size: 11px; text-transform: uppercase;
-                            letter-spacing: 0.5px; opacity: 0.7;">Days</span>
-                <div style="display: flex; align-items: center; background: rgba(255,255,255,0.06);
-                            border-radius: 8px; padding: 3px;">
-                    <button type="button" class="duration-btn" data-unit="days" data-delta="-1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">−</button>
-                    <input type="number" id="durationDays" class="duration-input" value="0"
-                        min="0" max="7" readonly
-                        style="width: 32px; border: none; background: transparent; color: inherit;
-                            text-align: center; font-size: 15px; font-weight: 600;
-                            outline: none; padding: 0;">
-                    <button type="button" class="duration-btn" data-unit="days" data-delta="1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">+</button>
+            <div class="expiration-unit">
+                <span class="expiration-unit-label">Days</span>
+                <div class="expiration-control">
+                    <button type="button" class="duration-btn"
+                        data-unit="days" data-delta="-1">−</button>
+                    <input type="number" id="durationDays"
+                        class="duration-input" value="0"
+                        min="0" max="7" readonly>
+                    <button type="button" class="duration-btn"
+                        data-unit="days" data-delta="1">+</button>
                 </div>
             </div>
+
             <!-- Hours -->
-            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;
-                        flex: 1; min-width: 68px;">
-                <span style="font-size: 11px; text-transform: uppercase;
-                            letter-spacing: 0.5px; opacity: 0.7;">Hours</span>
-                <div style="display: flex; align-items: center; background: rgba(255,255,255,0.06);
-                            border-radius: 8px; padding: 3px;">
-                    <button type="button" class="duration-btn" data-unit="hours" data-delta="-1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">−</button>
-                    <input type="number" id="durationHours" class="duration-input" value="0"
-                        min="0" max="23" readonly
-                        style="width: 32px; border: none; background: transparent; color: inherit;
-                            text-align: center; font-size: 15px; font-weight: 600;
-                            outline: none; padding: 0;">
-                    <button type="button" class="duration-btn" data-unit="hours" data-delta="1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">+</button>
+            <div class="expiration-unit">
+                <span class="expiration-unit-label">Hours</span>
+                <div class="expiration-control">
+                    <button type="button" class="duration-btn"
+                        data-unit="hours" data-delta="-1">−</button>
+                    <input type="number" id="durationHours"
+                        class="duration-input" value="0"
+                        min="0" max="23" readonly>
+                    <button type="button" class="duration-btn"
+                        data-unit="hours" data-delta="1">+</button>
                 </div>
             </div>
+
             <!-- Minutes -->
-            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;
-                        flex: 1; min-width: 68px;">
-                <span style="font-size: 11px; text-transform: uppercase;
-                            letter-spacing: 0.5px; opacity: 0.7;">Minutes</span>
-                <div style="display: flex; align-items: center; background: rgba(255,255,255,0.06);
-                            border-radius: 8px; padding: 3px;">
-                    <button type="button" class="duration-btn" data-unit="minutes" data-delta="-1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">−</button>
-                    <input type="number" id="durationMinutes" class="duration-input" value="0"
-                        min="0" max="59" readonly
-                        style="width: 32px; border: none; background: transparent; color: inherit;
-                            text-align: center; font-size: 15px; font-weight: 600;
-                            outline: none; padding: 0;">
-                    <button type="button" class="duration-btn" data-unit="minutes" data-delta="1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">+</button>
+            <div class="expiration-unit">
+                <span class="expiration-unit-label">Minutes</span>
+                <div class="expiration-control">
+                    <button type="button" class="duration-btn"
+                        data-unit="minutes" data-delta="-1">−</button>
+                    <input type="number" id="durationMinutes"
+                        class="duration-input" value="0"
+                        min="0" max="59" readonly>
+                    <button type="button" class="duration-btn"
+                        data-unit="minutes" data-delta="1">+</button>
                 </div>
             </div>
+
             <!-- Seconds -->
-            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;
-                        flex: 1; min-width: 68px;">
-                <span style="font-size: 11px; text-transform: uppercase;
-                            letter-spacing: 0.5px; opacity: 0.7;">Seconds</span>
-                <div style="display: flex; align-items: center; background: rgba(255,255,255,0.06);
-                            border-radius: 8px; padding: 3px;">
-                    <button type="button" class="duration-btn" data-unit="seconds" data-delta="-1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">−</button>
-                    <input type="number" id="durationSeconds" class="duration-input" value="0"
-                        min="0" max="59" readonly
-                        style="width: 32px; border: none; background: transparent; color: inherit;
-                            text-align: center; font-size: 15px; font-weight: 600;
-                            outline: none; padding: 0;">
-                    <button type="button" class="duration-btn" data-unit="seconds" data-delta="1"
-                        style="width: 28px; height: 28px; border: none; background: transparent;
-                            color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
-                            border-radius: 6px; padding: 0;">+</button>
+            <div class="expiration-unit">
+                <span class="expiration-unit-label">Seconds</span>
+                <div class="expiration-control">
+                    <button type="button" class="duration-btn"
+                        data-unit="seconds" data-delta="-1">−</button>
+                    <input type="number" id="durationSeconds"
+                        class="duration-input" value="0"
+                        min="0" max="59" readonly>
+                    <button type="button" class="duration-btn"
+                        data-unit="seconds" data-delta="1">+</button>
                 </div>
             </div>
+
         </div>
 
-        <div class="form-help" style="margin-top: 8px;">
-            Countdown starts when you click Create &nbsp;·&nbsp;
-            all zeros = 7 days (default)
+        <div class="form-help expiration-help">
+            Countdown starts when you click Create
+            &nbsp;·&nbsp; all zeros = 7 days (default)
         </div>
 
         <!-- Computed expiry label -->
-        <div id="durationResult"
-            style="display: flex; margin-top: 8px;
-                   font-size: 13px; align-items: center; gap: 4px;">
-            <i class="fas fa-hourglass-half" style="opacity: 0.7; font-size: 12px;"></i>
+        <div id="durationResult" class="expiration-result">
+            <i class="fas fa-hourglass-half"></i>
             <span>Expires:</span>
-            <strong id="durationResultValue" style="font-weight: 600;"></strong>
-            <span id="durationResultDuration"
-                style="opacity: 0.55; font-size: 10px; margin-left: auto;"></span>
+            <strong id="durationResultValue"></strong>
+            <span id="durationResultDuration"></span>
         </div>
     </div>
 </div>
+
 
                                     <div class="form-actions">
                                         <button type="submit" class="btn btn-primary" id="createLinkSubmitBtn">

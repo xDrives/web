@@ -766,7 +766,8 @@
 .warning-text {
     background: rgba(245, 158, 11, 0.1);
     border-left: 3px solid var(--warning);
-    padding: 10px 12px;
+    padding: 6px;
+    margin: 4px 0;
     border-radius: var(--radius-sm);
     font-size: 0.75rem;
     color: var(--warning);
@@ -970,16 +971,6 @@
         opacity: 1;
         transform: translateY(0);
     }
-}
-
-.delete-confirm .warning-text {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: transparent;
-    border-left: none;
-    padding: 0;
-    margin: 0;
 }
 
 .btn-danger {
@@ -1591,38 +1582,6 @@ input:checked + .toggle-slider::before {
     flex-wrap: wrap;
 }
 
-.result-actions .btn {
-    padding: 8px 18px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    border: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: background 0.2s ease;
-}
-
-.result-actions .btn-success {
-    background: rgba(76, 133, 119, 0.2);
-    border: 1px solid rgba(76, 133, 119, 0.4);
-    color: var(--success);
-}
-
-.result-actions .btn-success:hover {
-    background: rgba(76, 133, 119, 0.3);
-}
-
-.result-actions .btn-secondary {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--border);
-    color: var(--text);
-}
-
-.result-actions .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
-}
 
 .info-text {
     margin-top: 8px;
@@ -2409,4 +2368,103 @@ input[type="datetime-local"].form-input {
     flex-wrap: wrap;
     gap: 6px;
     min-width: 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+/* =====================================
+   EXPIRATION SECTION
+===================================== */
+
+.expiration-duration {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.expiration-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 68px;
+}
+
+.expiration-unit-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    opacity: 0.7;
+}
+
+.expiration-control {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 3px;
+}
+
+.expiration-control .duration-btn {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 0;
+}
+
+.expiration-control .duration-input {
+    width: 32px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 600;
+    outline: none;
+    padding: 0;
+}
+
+.expiration-help {
+    margin-top: 8px;
+}
+
+/* Expiration result */
+
+.expiration-result {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 13px;
+}
+
+.expiration-result > i {
+    opacity: 0.7;
+    font-size: 12px;
+}
+
+.expiration-result strong {
+    font-weight: 600;
+}
+
+.expiration-result #durationResultDuration {
+    opacity: 0.55;
+    font-size: 10px;
+    margin-left: auto;
 }
