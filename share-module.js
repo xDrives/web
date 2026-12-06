@@ -842,20 +842,25 @@ class ShareModule {
 
         <div class="form-help" style="margin-top: 8px;">
             Countdown starts when you click Create &nbsp;·&nbsp;
-            all zeros = 7 days (default) &nbsp;·&nbsp; max 7 days
+            all zeros = 7 days (default)
         </div>
 
         <!-- Computed expiry label -->
         <div id="durationResult"
-            style="display: flex; margin-top: 10px; padding: 10px 12px;
-                   background: rgba(255,255,255,0.04); border-radius: 8px;
-                   font-size: 13px; align-items: center; gap: 8px;">
-            <i class="fas fa-hourglass-half" style="opacity: 0.7; font-size: 14px;"></i>
-            <span>Expires:</span>
-            <strong id="durationResultValue" style="font-weight: 600;"></strong>
-            <span id="durationResultDuration"
-                style="opacity: 0.55; font-size: 11px; margin-left: auto;"></span>
-        </div>
+    style="display: flex; margin-top: 6px; font-size: 12px; align-items: flex-start; gap: 4px;">
+
+    <i class="fas fa-hourglass-half"
+       style="opacity: 0.7; font-size: 12px; margin-top: 2px;"></i>
+
+    <span>Expires:</span>
+
+
+        <strong id="durationResultValue" style="font-weight: 600;"></strong>
+
+        <span id="durationResultDuration"
+            style="opacity: 0.55; font-size: 10px;"></span>
+   
+</div>
     </div>
 </div>
 
@@ -881,9 +886,6 @@ class ShareModule {
                                 <div class="result-body">
                                     <p>Share this link with others:</p>
                                     <div class="link-url-display" id="resultLinkUrl"></div>
-                                    <div id="resultWarning" class="warning-text" style="display: none;">
-                                        <strong>Important:</strong> Share the password separately from the link.
-                                    </div>
                                     <div id="resultViewOnceWarning" class="warning-text" style="display: none;">
                                         <strong>View Once Mode Active:</strong> Content will self‑destruct after
                                         <span id="resultSecondsValue">3</span> seconds!
@@ -892,8 +894,8 @@ class ShareModule {
                                     <div class="info-text">The link contains only a unique ID – no personal information is exposed.</div>
                                 </div>
                                 <div class="result-actions">
-                                    <button class="btn btn-success" id="copyResultLinkBtn"><i class="fas fa-copy"></i> Copy Link</button>
-                                    <button class="btn btn-success" id="shareResultLinkBtn"><i class="fas fa-share-alt"></i> Share Link</button>
+                                    <button class="btn btn-primary" id="copyResultLinkBtn"><i class="fas fa-copy"></i> Copy Link</button>
+                                    <button class="btn btn-primary" id="shareResultLinkBtn"><i class="fas fa-share-alt"></i> Share Link</button>
                                     <button class="btn btn-secondary" id="closeResultActionBtn"><i class="fas fa-times"></i> Close</button>
                                 </div>
                             </div>
@@ -1176,14 +1178,11 @@ async renderLinksList() {
         resultSection.setAttribute('data-share-title', linkData.title || 'Shared Content');
 
         const linkUrlEl         = document.getElementById('resultLinkUrl');
-        const warningEl         = document.getElementById('resultWarning');
         const viewOnceWarningEl = document.getElementById('resultViewOnceWarning');
         const photoInfoEl       = document.getElementById('resultPhotoInfo');
         const secondsSpan       = document.getElementById('resultSecondsValue');
 
         if (linkUrlEl) linkUrlEl.textContent = secureUrl;
-
-        if (warningEl) warningEl.style.display = linkData.hasPassword ? 'block' : 'none';
 
         if (viewOnceWarningEl && linkData.viewOnce) {
             viewOnceWarningEl.style.display = 'block';
