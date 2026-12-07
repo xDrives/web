@@ -226,7 +226,7 @@ function buildTextHTML() {
                 <div class="content-title"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(title)}</div>
                 <div class="badge-group">${accessBadge} ${viewOnceBadge}</div>
             </div>
-            <div class="content-body-text">${escapeHtml(linkData.content || 'No content available.').replace(/\n/g, '<br>')}</div>
+            <div class="content-body-text">${escapeHtml(linkData.textContent || 'No content available.').replace(/\n/g, '<br>')}</div>
             ${buildMetaFooter()}
         </div>
     `;
@@ -299,12 +299,11 @@ async function displayContent() {
 
         await incrementViews();
 
-        // ── NEW: lazy-load photos on first display ──
+        // ── Lazy-load photos on first display ──
         if (!linkData.photos) {
             const photosData = await getData(`sharePhotos/${linkId}`);
             linkData.photos = photosData ? Object.values(photosData) : [];
         }
-        // ────────────────────────────────────────────
 
         const contentDisplayDiv = document.getElementById('contentDisplay');
         const contentType = linkData.type || 'text';
@@ -316,7 +315,27 @@ async function displayContent() {
         } else {
             html = buildTextHTML();
         }
-        // ... unchanged ...
+
+        // ── Render it ──
+        contentDisplayDiv.innerHTML = html;
+        document.getElementById('unlockSection').style.display = 'none';
+        document.getElementById('contentSection').style.display = 'block';
+        isContentDisplayed = true;
+
+        if (document.getElementById('passwordInput')) {
+            document.getElementById('passwordInput').value = '';
+        }
+
+        // Attach photo modal / gallery handlers when there are photos
+        if ((contentType === 'mixed' && linkData.photos && linkData.photos.length)
+            || contentType === 'photos') {
+            attachPhotoEvents();
+        }
+
+        // Start the view-once countdown
+        if (linkData.viewOnce && !linkData.isDestroyed) {
+            startViewOnceCountdown();
+        }
     } catch (err) {
         console.error(err);
         showError(`Display error: ${err.message}`);
