@@ -292,30 +292,35 @@ class ShareModule {
     }
 
     // ========== DATABASE OPERATIONS ==========
-    async loadUserLinks() {
-        if (!this.userId || !this.shareDB) {
-            console.warn('Cannot load links: No share database connection');
-            return;
-        }
-
-        try {
-            const userLinksSnapshot = await this.shareDB.ref(`userLinks/${this.userId}`).once('value');
-            const userLinkIds = userLinksSnapshot.val() || {};
-
-            this.secureLinks = {};
-            for (const linkId of Object.keys(userLinkIds)) {
-                const linkSnapshot = await this.shareDB.ref(`shareLinks/${linkId}`).once('value');
-                const linkData = linkSnapshot.val();
-                if (linkData) this.secureLinks[linkId] = linkData;
-            }
-
-            if (this.currentSection === 'links') this.renderLinksList();
-        } catch (error) {
-            console.error('Error loading user links:', error);
-            this.secureLinks = {};
-            this.showError('Failed to load shared links. Please check your connection.');
-        }
+async loadUserLinks() {
+    if (!this.userId || !this.shareDB) {
+        console.warn('Cannot load links: No share database connection');
+        return;
     }
+    try {
+        const userLinksSnapshot = await this.shareDB.ref(`userLinks/${this.userId}`).once('value');
+        const userLinkIds = userLinksSnapshot.val() || {};
+
+        // Fire ALL link reads in parallel → ~1 round-trip instead of N
+        const entries = await Promise.all(
+            Object.keys(userLinkIds).map(id =>
+                this.shareDB.ref(`shareLinks/${id}`).once('value')
+                    .then(snap => [id, snap.val()])
+            )
+        );
+
+        this.secureLinks = {};
+        for (const [id, data] of entries) {
+            if (data) this.secureLinks[id] = data;
+        }
+
+        if (this.currentSection === 'links') this.renderLinksList();
+    } catch (error) {
+        console.error('Error loading user links:', error);
+        this.secureLinks = {};
+        this.showError('Failed to load shared links. Please check your connection.');
+    }
+}
 
     async saveUserLinks() {
         if (!this.userId || !this.shareDB) {
@@ -335,6 +340,7 @@ class ShareModule {
 
         try {
             await this.shareDB.ref(`shareLinks/${linkId}`).remove();
+            await this.shareDB.ref(`sharePhotos/${linkId}`).remove();
             await this.shareDB.ref(`userLinks/${this.userId}/${linkId}`).remove();
             delete this.secureLinks[linkId];
             console.log(`Link ${linkId} deleted from share database`);
@@ -420,13 +426,14 @@ class ShareModule {
         try {
             await this.shareDB.ref(`shareLinks/${linkId}`).set(linkMeta);
             for (let i = 0; i < photos.length; i++) {
-                await this.shareDB.ref(`shareLinks/${linkId}/photos/${i}`).set(photos[i]);
+                await this.shareDB.ref(`sharePhotos/${linkId}/${i}`).set(photos[i]);
             }
             await this.shareDB.ref(`userLinks/${this.userId}/${linkId}`).set(true);
         } catch (error) {
             console.error('Failed to save link:', error);
             // Best-effort cleanup on partial write
             try { await this.shareDB.ref(`shareLinks/${linkId}`).remove(); } catch (_) {}
+            try { await this.shareDB.ref(`sharePhotos/${linkId}`).remove(); } catch (_) {}
             try { await this.shareDB.ref(`userLinks/${this.userId}/${linkId}`).remove(); } catch (_) {}
             throw new Error(`Could not save link: ${error.message}`);
         }
@@ -517,328 +524,316 @@ class ShareModule {
     getShareHTML() {
         return `
             <div class="share-container">
-                <div class="module-card">
-                    <div class="module-icon" style="color: var(--primary);">
-                        <i class="fas fa-share-alt"></i>
+                <div class="share-navbar">
+                    <div class="share-nav-item active" data-section="create">
+                        <i class="fas fa-plus-circle" id="shareNavIcon"></i><span id="shareNavTitle">Create</span>
                     </div>
-                    <div class="module-info">
-                        <div class="module-title">Secure Share</div>
-                        <div class="module-description">Share text and photos together with password protection</div>
+                    <div class="share-nav-item" data-section="links">
+                        <i class="fas fa-link"></i><span>My Links</span>
+                    </div>
+                    <div class="share-nav-item" data-section="about">
+                        <i class="fas fa-info-circle"></i><span>About</span>
                     </div>
                 </div>
 
-                <div class="share-grid">
-                    <div class="share-sidebar">
-                        <div class="share-nav-item active" data-section="create">
-                            <i class="fas fa-plus-circle" id="shareNavIcon"></i><span id="shareNavTitle">Create</span>
-                        </div>
-                        <div class="share-nav-item" data-section="links">
-                            <i class="fas fa-link"></i><span>My Links</span>
-                        </div>
-                        <div class="share-nav-item" data-section="about">
-                            <i class="fas fa-info-circle"></i><span>About</span>
-                        </div>
-                    </div>
-
-                    <div class="share-content">
-                        <!-- CREATE SECTION -->
-                        <div class="share-section" id="create-section">
-                            <div class="share-card">
-                                <form id="createLinkForm">
-                                    <!-- Content card: Title always visible, Text+Photos collapsible -->
-                                    <div class="section-card">
-                                        <div class="section-card-header">
-                                            <div class="section-card-title">
-                                                <i class="fas fa-file-alt"></i>
-                                                <span>Content</span>
-                                            </div>
-                                            <span class="section-card-badge">
-                                                <i class="fas fa-pen"></i> Title &amp; Text
-                                            </span>
+                <div class="share-content">
+                    <!-- CREATE SECTION -->
+                    <div class="share-section" id="create-section">
+                        <div class="share-card">
+                            <form id="createLinkForm">
+                                <!-- Content card: Title always visible, Text+Photos collapsible -->
+                                <div class="section-card">
+                                    <div class="section-card-header">
+                                        <div class="section-card-title">
+                                            <i class="fas fa-file-alt"></i>
+                                            <span>Content</span>
                                         </div>
-                                        <div class="section-card-content">
-                                            <!-- Title — ALWAYS VISIBLE -->
-                                            <div class="form-group">
-                                                <label class="form-label">Link Title *</label>
-                                                <input type="text" id="linkTitle" class="form-input"
-                                                    placeholder="e.g., Vacation Memories, Secret Notes"
-                                                    required maxlength="24">
-                                            </div>
-
-                                            <!-- Collapsible: Text Content + Photos -->
-                                            <div class="share-section-toggle" style="display: flex; align-items: center;" data-action="content">
-                                                <div class="section-option-info">
-                                                    <div class="section-option-icon">
-                                                        <i class="fas fa-photo-video"></i>
-                                                    </div>
-                                                    <div>
-                                                        <div class="section-option-label">Text Content &amp; Photos</div>
-                                                        <div class="section-option-desc">
-                                                            Optional text or images &nbsp;·&nbsp;
-                                                            <span id="selectedPhotoCount">0 photo(s) selected</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-chevron-right action-indicator section-toggle-indicator"></i>
-                                            </div>
-
-                                            <div id="contentContainer" style="display: none;">
-                                                <div class="section-divider"></div>
-                                                <!-- Photos sub-header -->
-                                                <div class="form-group" style="margin-top: 4px;">
-                                                    <label class="form-label">Photos to Share</label>
-                                                </div>
-                                                <div id="photoSelectionGrid" class="photo-selection-grid"></div>
-                                                <div id="emptyPhotosAction">
-                                                    <button type="button" id="uploadPhotosBtn" class="btn btn-primary">
-                                                        <i class="fas fa-paperclip"></i> Add Photos
-                                                    </button>
-                                                    <input type="file" id="uploadPhotosInput" accept="image/*" multiple hidden>
-                                                    <div class="form-help">Attach images from your device (max 5) – they will appear above.</div>
-                                                </div>
-                                                <!-- Text content -->
-                                                <div class="form-group">
-                                                    <label class="form-label">Text Content</label>
-                                                    <textarea id="linkContent" class="form-textarea" rows="4"
-                                                            placeholder="Write anything you want to share..."></textarea>
-                                                </div>
-                                            </div>
-                                        </div>
+                                        <span class="section-card-badge">
+                                            <i class="fas fa-pen"></i> Title &amp; Text
+                                        </span>
                                     </div>
-
-                                    <!-- Security & Privacy Section -->
-                                    <div class="section-card">
-                                        <div class="section-card-header">
-                                            <div class="section-card-title">
-                                                <i class="fas fa-shield-alt"></i>
-                                                <span>Security &amp; Privacy</span>
-                                            </div>
-                                            <span class="section-card-badge">
-                                                <i class="fas fa-lock"></i> End-to-End Encrypted
-                                            </span>
+                                    <div class="section-card-content">
+                                        <!-- Title — ALWAYS VISIBLE -->
+                                        <div class="form-group">
+                                            <label class="form-label">Link Title *</label>
+                                            <input type="text" id="linkTitle" class="form-input"
+                                                placeholder="e.g., Vacation Memories, Secret Notes"
+                                                required maxlength="24">
                                         </div>
-                                        <div class="section-option">
+
+                                        <!-- Collapsible: Text Content + Photos -->
+                                        <div class="share-section-toggle" style="display: flex; align-items: center;" data-action="content">
                                             <div class="section-option-info">
                                                 <div class="section-option-icon">
-                                                    <i class="fas fa-lock"></i>
+                                                    <i class="fas fa-photo-video"></i>
                                                 </div>
                                                 <div>
-                                                    <div class="section-option-label">Password Protection</div>
-                                                    <div class="section-option-desc">Require a password to view this content</div>
+                                                    <div class="section-option-label">Text Content &amp; Photos</div>
+                                                    <div class="section-option-desc">
+                                                        Optional text or images &nbsp;·&nbsp;
+                                                        <span id="selectedPhotoCount">0 photo(s) selected</span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                            <label class="toggle-switch">
-                                                <input type="checkbox" id="passwordProtectionToggle">
-                                                <span class="toggle-slider"></span>
-                                            </label>
+                                            <i class="fas fa-chevron-right action-indicator section-toggle-indicator"></i>
                                         </div>
-                                        <div class="section-option-container" id="passwordFieldGroup" style="display: none;">
-                                            <div class="password-input-group">
-                                                <input type="password" class="form-input" id="linkPassword"
-                                                    placeholder="Min. 4 characters" minlength="4">
-                                                <button type="button" class="toggle-password-btn" data-target="linkPassword">
-                                                    <i class="fas fa-eye"></i>
+
+                                        <div id="contentContainer" style="display: none;">
+                                            <div class="section-divider"></div>
+                                            <!-- Photos sub-header -->
+                                            <div class="form-group" style="margin-top: 4px;">
+                                                <label class="form-label">Photos to Share</label>
+                                            </div>
+                                            <div id="photoSelectionGrid" class="photo-selection-grid"></div>
+                                            <div id="emptyPhotosAction">
+                                                <button type="button" id="uploadPhotosBtn" class="btn btn-primary">
+                                                    <i class="fas fa-paperclip"></i> Add Photos
                                                 </button>
+                                                <input type="file" id="uploadPhotosInput" accept="image/*" multiple hidden>
+                                                <div class="form-help">Attach images from your device (max 5) – they will appear above.</div>
                                             </div>
-                                        </div>
-                                        <div class="section-divider"></div>
-                                        <div class="section-option">
-                                            <div class="section-option-info">
-                                                <div class="section-option-icon">
-                                                    <i class="fas fa-eye-slash"></i>
-                                                </div>
-                                                <div>
-                                                    <div class="section-option-label">View Once</div>
-                                                    <div class="section-option-desc">Content self-destructs after being viewed</div>
-                                                </div>
+                                            <!-- Text content -->
+                                            <div class="form-group">
+                                                <label class="form-label">Text Content</label>
+                                                <textarea id="linkContent" class="form-textarea" rows="4"
+                                                        placeholder="Write anything you want to share..."></textarea>
                                             </div>
-                                            <label class="toggle-switch">
-                                                <input type="checkbox" id="viewOnceToggle">
-                                                <span class="toggle-slider"></span>
-                                            </label>
-                                        </div>
-                                        <div class="section-option-container" id="viewOnceSecondsContainer" style="display: none;">
-                                            <div class="view-once-slider-row">
-                                                <span class="view-once-slider-label">View duration:</span>
-                                                <span class="view-once-slider-value" id="secondsValueDisplay">3</span>
-                                                <span class="view-once-slider-unit">seconds</span>
-                                            </div>
-                                            <input type="range" id="viewOnceSecondsSlider" min="1" max="10" step="1" value="3"
-                                                class="form-range">
-                                        </div>
-                                        <div class="section-divider"></div>
-                                        <div class="section-option">
-                                            <div class="section-option-info">
-                                                <div class="section-option-icon">
-                                                    <i class="fas fa-users"></i>
-                                                </div>
-                                                <div>
-                                                    <div class="section-option-label">Limit Unique Viewers</div>
-                                                    <div class="section-option-desc">Restrict how many people can access this content</div>
-                                                </div>
-                                            </div>
-                                            <label class="toggle-switch">
-                                                <input type="checkbox" id="maxViewersToggle">
-                                                <span class="toggle-slider"></span>
-                                            </label>
-                                        </div>
-                                        <div class="section-option-container" id="maxViewersContainer" style="display: none;">
-                                            <input type="number" id="maxViewersInput" class="form-input"
-                                                placeholder="e.g., 10" min="1" max="1000" value="10">
-                                            <div class="form-help" style="margin-top: 4px;">
-                                                Max unique viewers (1-100). New visitors will be blocked once reached.
-                                            </div>
-                                        </div>
-                                        <div class="section-divider"></div>
-                                        <div class="section-option">
-                                            <div class="section-option-info">
-                                                <div class="section-option-icon">
-                                                    <i class="fas fa-copyright"></i>
-                                                </div>
-                                                <div>
-                                                    <div class="section-option-label">Watermark Photos</div>
-                                                    <div class="section-option-desc">Overlay custom text on all shared images</div>
-                                                </div>
-                                            </div>
-                                            <label class="toggle-switch">
-                                                <input type="checkbox" id="watermarkToggle">
-                                                <span class="toggle-slider"></span>
-                                            </label>
-                                        </div>
-                                        <div class="section-option-container" id="watermarkTextContainer" style="display: none;">
-                                            <input type="text" id="watermarkText" class="form-input"
-                                                placeholder="e.g., Confidential, © 2026, Private"
-                                                value="Confidential" maxlength="30">
-                                            <div class="form-help" style="margin-top: 4px;">Max 30 characters</div>
                                         </div>
                                     </div>
+                                </div>
 
-                                    <!-- Expiration Section -->
-                                    <div class="section-card expiration-card">
-                                        <div class="section-card-header">
-                                            <div class="section-card-title">
-                                                <i class="fas fa-calendar-alt"></i>
-                                                <span>Expiration</span>
-                                            </div>
-                                            <span class="section-card-badge">
-                                                <i class="fas fa-clock"></i> Max 7 days
-                                            </span>
+                                <!-- Security & Privacy Section -->
+                                <div class="section-card">
+                                    <div class="section-card-header">
+                                        <div class="section-card-title">
+                                            <i class="fas fa-shield-alt"></i>
+                                            <span>Security &amp; Privacy</span>
                                         </div>
-                                        <div class="section-card-content">
-                                            <div class="expiration-duration">
-                                                <!-- Days -->
-                                                <div class="expiration-unit">
-                                                    <span class="expiration-unit-label">Days</span>
-                                                    <div class="expiration-control">
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="days" data-delta="-1">−</button>
-                                                        <input type="number" id="durationDays"
-                                                            class="duration-input" value="0"
-                                                            min="0" max="7" readonly>
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="days" data-delta="1">+</button>
-                                                    </div>
-                                                </div>
-                                                <!-- Hours -->
-                                                <div class="expiration-unit">
-                                                    <span class="expiration-unit-label">Hours</span>
-                                                    <div class="expiration-control">
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="hours" data-delta="-1">−</button>
-                                                        <input type="number" id="durationHours"
-                                                            class="duration-input" value="0"
-                                                            min="0" max="23" readonly>
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="hours" data-delta="1">+</button>
-                                                    </div>
-                                                </div>
-                                                <!-- Minutes -->
-                                                <div class="expiration-unit">
-                                                    <span class="expiration-unit-label">Minutes</span>
-                                                    <div class="expiration-control">
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="minutes" data-delta="-1">−</button>
-                                                        <input type="number" id="durationMinutes"
-                                                            class="duration-input" value="0"
-                                                            min="0" max="59" readonly>
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="minutes" data-delta="1">+</button>
-                                                    </div>
-                                                </div>
-                                                <!-- Seconds -->
-                                                <div class="expiration-unit">
-                                                    <span class="expiration-unit-label">Seconds</span>
-                                                    <div class="expiration-control">
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="seconds" data-delta="-1">−</button>
-                                                        <input type="number" id="durationSeconds"
-                                                            class="duration-input" value="0"
-                                                            min="0" max="59" readonly>
-                                                        <button type="button" class="duration-btn"
-                                                            data-unit="seconds" data-delta="1">+</button>
-                                                    </div>
-                                                </div>
+                                        <span class="section-card-badge">
+                                            <i class="fas fa-lock"></i> End-to-End Encrypted
+                                        </span>
+                                    </div>
+                                    <div class="section-option">
+                                        <div class="section-option-info">
+                                            <div class="section-option-icon">
+                                                <i class="fas fa-lock"></i>
                                             </div>
-                                            <!-- Computed expiry label -->
-                                            <div id="durationResult" class="expiration-result">
-                                                <i class="fas fa-hourglass-half"></i>
-                                                <span>Expires:</span>
-                                                <strong id="durationResultValue"></strong>
-                                                <span id="durationResultDuration">(7 days default)</span>
+                                            <div>
+                                                <div class="section-option-label">Password Protection</div>
+                                                <div class="section-option-desc">Require a password to view this content</div>
                                             </div>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="passwordProtectionToggle">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="section-option-container" id="passwordFieldGroup" style="display: none;">
+                                        <div class="password-input-group">
+                                            <input type="password" class="form-input" id="linkPassword"
+                                                placeholder="Min. 4 characters" minlength="4">
+                                            <button type="button" class="toggle-password-btn" data-target="linkPassword">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
                                         </div>
                                     </div>
                                     <div class="section-divider"></div>
-                                    <div class="form-actions">
-                                        <button type="submit" class="btn btn-primary" id="createLinkSubmitBtn">
-                                            <i class="fas fa-link"></i> Create Share Link
-                                        </button>
-                                        <button type="button" class="btn btn-secondary" id="clearFormBtn">
-                                            <i class="fas fa-times"></i> Cancel
-                                        </button>
+                                    <div class="section-option">
+                                        <div class="section-option-info">
+                                            <div class="section-option-icon">
+                                                <i class="fas fa-eye-slash"></i>
+                                            </div>
+                                            <div>
+                                                <div class="section-option-label">View Once</div>
+                                                <div class="section-option-desc">Content self-destructs after being viewed</div>
+                                            </div>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="viewOnceToggle">
+                                            <span class="toggle-slider"></span>
+                                        </label>
                                     </div>
-                                </form>
-                            </div>
+                                    <div class="section-option-container" id="viewOnceSecondsContainer" style="display: none;">
+                                        <div class="view-once-slider-row">
+                                            <span class="view-once-slider-label">View duration:</span>
+                                            <span class="view-once-slider-value" id="secondsValueDisplay">3</span>
+                                            <span class="view-once-slider-unit">seconds</span>
+                                        </div>
+                                        <input type="range" id="viewOnceSecondsSlider" min="1" max="10" step="1" value="3"
+                                            class="form-range">
+                                    </div>
+                                    <div class="section-divider"></div>
+                                    <div class="section-option">
+                                        <div class="section-option-info">
+                                            <div class="section-option-icon">
+                                                <i class="fas fa-users"></i>
+                                            </div>
+                                            <div>
+                                                <div class="section-option-label">Limit Unique Viewers</div>
+                                                <div class="section-option-desc">Restrict how many people can access this content</div>
+                                            </div>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="maxViewersToggle">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="section-option-container" id="maxViewersContainer" style="display: none;">
+                                        <input type="number" id="maxViewersInput" class="form-input"
+                                            placeholder="e.g., 10" min="1" max="1000" value="10">
+                                        <div class="form-help" style="margin-top: 4px;">
+                                            Max unique viewers (1-100). New visitors will be blocked once reached.
+                                        </div>
+                                    </div>
+                                    <div class="section-divider"></div>
+                                    <div class="section-option">
+                                        <div class="section-option-info">
+                                            <div class="section-option-icon">
+                                                <i class="fas fa-copyright"></i>
+                                            </div>
+                                            <div>
+                                                <div class="section-option-label">Watermark Photos</div>
+                                                <div class="section-option-desc">Overlay custom text on all shared images</div>
+                                            </div>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="watermarkToggle">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="section-option-container" id="watermarkTextContainer" style="display: none;">
+                                        <input type="text" id="watermarkText" class="form-input"
+                                            placeholder="e.g., Confidential, © 2026, Private"
+                                            value="Confidential" maxlength="30">
+                                        <div class="form-help" style="margin-top: 4px;">Max 30 characters</div>
+                                    </div>
+                                </div>
 
-                            <div id="linkResultSection" class="link-result-section" style="display: none;">
-                                <div class="result-header">
-                                    <i class="fas fa-link"></i>
-                                    <h3>Share Link Created</h3>
-                                    <button class="close-result-btn" id="closeResultBtn">
-                                        <i class="fas fa-times"></i>
+                                <!-- Expiration Section -->
+                                <div class="section-card expiration-card">
+                                    <div class="section-card-header">
+                                        <div class="section-card-title">
+                                            <i class="fas fa-calendar-alt"></i>
+                                            <span>Expiration</span>
+                                        </div>
+                                        <span class="section-card-badge">
+                                            <i class="fas fa-clock"></i> Max 7 days
+                                        </span>
+                                    </div>
+                                    <div class="section-card-content">
+                                        <div class="expiration-duration">
+                                            <!-- Days -->
+                                            <div class="expiration-unit">
+                                                <span class="expiration-unit-label">Days</span>
+                                                <div class="expiration-control">
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="days" data-delta="-1">−</button>
+                                                    <input type="number" id="durationDays"
+                                                        class="duration-input" value="0"
+                                                        min="0" max="7" readonly>
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="days" data-delta="1">+</button>
+                                                </div>
+                                            </div>
+                                            <!-- Hours -->
+                                            <div class="expiration-unit">
+                                                <span class="expiration-unit-label">Hours</span>
+                                                <div class="expiration-control">
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="hours" data-delta="-1">−</button>
+                                                    <input type="number" id="durationHours"
+                                                        class="duration-input" value="0"
+                                                        min="0" max="23" readonly>
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="hours" data-delta="1">+</button>
+                                                </div>
+                                            </div>
+                                            <!-- Minutes -->
+                                            <div class="expiration-unit">
+                                                <span class="expiration-unit-label">Minutes</span>
+                                                <div class="expiration-control">
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="minutes" data-delta="-1">−</button>
+                                                    <input type="number" id="durationMinutes"
+                                                        class="duration-input" value="0"
+                                                        min="0" max="59" readonly>
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="minutes" data-delta="1">+</button>
+                                                </div>
+                                            </div>
+                                            <!-- Seconds -->
+                                            <div class="expiration-unit">
+                                                <span class="expiration-unit-label">Seconds</span>
+                                                <div class="expiration-control">
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="seconds" data-delta="-1">−</button>
+                                                    <input type="number" id="durationSeconds"
+                                                        class="duration-input" value="0"
+                                                        min="0" max="59" readonly>
+                                                    <button type="button" class="duration-btn"
+                                                        data-unit="seconds" data-delta="1">+</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!-- Computed expiry label -->
+                                        <div id="durationResult" class="expiration-result">
+                                            <i class="fas fa-hourglass-half"></i>
+                                            <span>Expires:</span>
+                                            <strong id="durationResultValue"></strong>
+                                            <span id="durationResultDuration">(7 days default)</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="section-divider"></div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" id="createLinkSubmitBtn">
+                                        <i class="fas fa-link"></i> Create Share Link
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" id="clearFormBtn">
+                                        <i class="fas fa-times"></i> Cancel
                                     </button>
                                 </div>
-                                <div class="result-body">
-                                    <p>Share this link with others:</p>
-                                    <div class="link-url-display" id="resultLinkUrl"></div>
-                                    <div id="resultViewOnceWarning" class="warning-text" style="display: none;">
-                                        <strong>View Once Mode Active:</strong> Content will self‑destruct after
-                                        <span id="resultSecondsValue">3</span> seconds!
-                                    </div>
-                                    <div id="resultPhotoInfo" class="result-photo-info" style="display: none;"></div>
-                                    <div class="info-text">The link contains only a unique ID – no personal information is exposed.</div>
+                            </form>
+                        </div>
+
+                        <div id="linkResultSection" class="link-result-section" style="display: none;">
+                            <div class="result-header">
+                                <i class="fas fa-link"></i>
+                                <h3>Share Link Created</h3>
+                                <button class="close-result-btn" id="closeResultBtn">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <div class="result-body">
+                                <p>Share this link with others:</p>
+                                <div class="link-url-display" id="resultLinkUrl"></div>
+                                <div id="resultViewOnceWarning" class="warning-text" style="display: none;">
+                                    <strong>View Once Mode Active:</strong> Content will self‑destruct after
+                                    <span id="resultSecondsValue">3</span> seconds!
                                 </div>
-                                <div class="result-actions">
-                                    <button class="btn btn-primary" id="copyResultLinkBtn"><i class="fas fa-copy"></i> Copy Link</button>
-                                    <button class="btn btn-primary" id="shareResultLinkBtn"><i class="fas fa-share-alt"></i> Share Link</button>
-                                </div>
+                                <div id="resultPhotoInfo" class="result-photo-info" style="display: none;"></div>
+                                <div class="info-text">The link contains only a unique ID – no personal information is exposed.</div>
+                            </div>
+                            <div class="result-actions">
+                                <button class="btn btn-primary" id="copyResultLinkBtn"><i class="fas fa-copy"></i> Copy Link</button>
+                                <button class="btn btn-primary" id="shareResultLinkBtn"><i class="fas fa-share-alt"></i> Share Link</button>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- MY LINKS SECTION -->
-                        <div class="share-section" id="links-section">
-                            <div id="linksListContainer"></div>
-                        </div>
+                    <!-- MY LINKS SECTION -->
+                    <div class="share-section" id="links-section">
+                        <div id="linksListContainer"></div>
+                    </div>
 
-                        <!-- ABOUT SECTION -->
-                        <div class="share-section" id="about-section">
-                        </div>
-                        <div id="shareSuccess" class="share-message success" style="display: none;">
-                            <i class="fas fa-check-circle"></i><span id="successMessage"></span>
-                        </div>
-                        <div id="shareError" class="share-message error" style="display: none;">
-                            <i class="fas fa-exclamation-circle"></i><span id="errorMessage"></span>
-                        </div>
+                    <!-- ABOUT SECTION -->
+                    <div class="share-section" id="about-section">
+                    </div>
+                    <div id="shareSuccess" class="share-message success" style="display: none;">
+                        <i class="fas fa-check-circle"></i><span id="successMessage"></span>
+                    </div>
+                    <div id="shareError" class="share-message error" style="display: none;">
+                        <i class="fas fa-exclamation-circle"></i><span id="errorMessage"></span>
                     </div>
                 </div>
             </div>
@@ -882,7 +877,7 @@ class ShareModule {
                 expirationDisplay = `${expDate.toLocaleDateString()} ${expDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
             }
 
-            const photoCount = (link.photos && link.photos.length) ? link.photos.length : 0;
+            const photoCount = link.photoCount || 0;
 
             // Content type label — append photo count when multiple
             const hasText   = !!(link.textContent && link.textContent.trim());
@@ -1371,9 +1366,9 @@ class ShareModule {
             await this.shareDB.ref(`shareLinks/${linkId}`).update(updateData);
 
             // Wipe old photos and rewrite them individually
-            await this.shareDB.ref(`shareLinks/${linkId}/photos`).remove();
+            await this.shareDB.ref(`sharePhotos/${linkId}`).remove();
             for (let i = 0; i < photos.length; i++) {
-                await this.shareDB.ref(`shareLinks/${linkId}/photos/${i}`).set(photos[i]);
+                await this.shareDB.ref(`sharePhotos/${linkId}/${i}`).set(photos[i]);
             }
         } catch (error) {
             console.error('Failed to update link:', error);
@@ -1389,27 +1384,37 @@ class ShareModule {
     }
 
     // ========== EDIT LINK ==========
-    async editLink(linkId) {
-        const link = this.secureLinks[linkId];
-        if (!link) { this.showError('Link not found'); return; }
+async editLink(linkId) {
+    const link = this.secureLinks[linkId];
+    if (!link) { this.showError('Link not found'); return; }
 
-        const now = new Date();
-        const isExpired = link.expiration && new Date(link.expiration) < now;
-        if (link.isDestroyed || isExpired || link.status === 'pending') {
-            this.showError('Cannot edit expired, destroyed, or paused links');
-            return;
-        }
-
-        this.showSection('create');
-        await new Promise(r => setTimeout(r, 100));
-
-        this.editMode = true;
-        this.currentEditLinkId = linkId;
-        this.setEditModeUI(true);
-        this.populateEditForm(link);
-
-        document.getElementById('createLinkForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const now = new Date();
+    const isExpired = link.expiration && new Date(link.expiration) < now;
+    if (link.isDestroyed || isExpired || link.status === 'pending') {
+        this.showError('Cannot edit expired, destroyed, or paused links');
+        return;
     }
+
+    // ← NEW: lazy-load photos only when editing
+    let linkWithPhotos = { ...link, photos: [] };
+    if (link.photoCount > 0) {
+        try {
+            const photosSnap = await this.shareDB.ref(`sharePhotos/${linkId}`).once('value');
+            linkWithPhotos.photos = Object.values(photosSnap.val() || {});
+        } catch (err) {
+            console.error('[Share] Could not load photos:', err);
+        }
+    }
+
+    this.showSection('create');
+    await new Promise(r => setTimeout(r, 100));
+
+    this.editMode = true;
+    this.currentEditLinkId = linkId;
+    this.setEditModeUI(true);
+    this.populateEditForm(linkWithPhotos);   // ← pass the version with photos
+    document.getElementById('createLinkForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
     populateEditForm(link) {
         const titleInput = document.getElementById('linkTitle');
@@ -2057,6 +2062,7 @@ class ShareModule {
 
         try {
             await this.shareDB.ref(`shareLinks/${victim.id}`).remove();
+            await this.shareDB.ref(`sharePhotos/${victim.id}`).remove();
             await this.shareDB.ref(`userLinks/${this.userId}/${victim.id}`).remove();
             delete this.secureLinks[victim.id];
             console.log(

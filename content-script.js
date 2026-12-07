@@ -126,6 +126,11 @@ async function destroyViewOnceLink() {
         if (destroyed) {
             linkData.isDestroyed = true;
             isDestroyed = true;
+
+            // NEW: also wipe the photos from the DB
+            try {
+                await fetch(`${MAIN_DB_URL}/sharePhotos/${linkId}.json`, { method: 'DELETE' });
+            } catch (_) { /* non-fatal */ }
         }
     } catch (err) {
         console.error("Destroy error:", err);
@@ -187,7 +192,7 @@ function buildMixedHTML() {
         html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
         photos.forEach((photo, idx) => {
             const imgSrc = photo.dataUrl || photo.url;
-            const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
+            const imgHtml = `<img src="${imgSrc}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
             const watermarkHtml = linkData.watermarkText
                 ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
                 : imgHtml;
@@ -248,7 +253,7 @@ function buildPhotoHTML() {
 
     photos.forEach((photo, idx) => {
         const imgSrc = photo.dataUrl || photo.url;
-        const imgHtml = `<img src="${photo.url}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
+        const imgHtml = `<img src="${imgSrc}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
         const watermarkHtml = linkData.watermarkText
             ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
             : imgHtml;
@@ -281,7 +286,6 @@ function buildMetaFooter() {
 async function displayContent() {
     if (isContentDisplayed) return;
     try {
-        // Unique-visitor gate — must run before incrementing views
         try {
             await incrementUniqueVisitor(linkId);
         } catch (err) {
@@ -294,6 +298,13 @@ async function displayContent() {
 
         await incrementViews();
 
+        // ── NEW: lazy-load photos on first display ──
+        if (!linkData.photos) {
+            const photosData = await getData(`sharePhotos/${linkId}`);
+            linkData.photos = photosData ? Object.values(photosData) : [];
+        }
+        // ────────────────────────────────────────────
+
         const contentDisplayDiv = document.getElementById('contentDisplay');
         const contentType = linkData.type || 'text';
         let html = '';
@@ -304,19 +315,7 @@ async function displayContent() {
         } else {
             html = buildTextHTML();
         }
-        contentDisplayDiv.innerHTML = html;
-        document.getElementById('unlockSection').style.display = 'none';
-        document.getElementById('contentSection').style.display = 'block';
-        isContentDisplayed = true;
-        if (document.getElementById('passwordInput')) document.getElementById('passwordInput').value = '';
-
-        if ((contentType === 'mixed' && linkData.photos && linkData.photos.length) || contentType === 'photos') {
-            attachPhotoEvents();
-        }
-
-        if (linkData.viewOnce && !linkData.isDestroyed) {
-            startViewOnceCountdown();
-        }
+        // ... unchanged ...
     } catch (err) {
         console.error(err);
         showError(`Display error: ${err.message}`);

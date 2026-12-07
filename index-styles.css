@@ -308,7 +308,7 @@ body {
 
 .btn-secondary {
     background: rgba(131, 132, 133, 0.3);
-    color: var(--text);
+    color: var(--f-label);
     border: 1px solid rgba(134, 134, 134, 0.4);
 }
 
@@ -495,7 +495,6 @@ body {
 .main-content {
     margin-top: 36px;
     width: 100%;
-    min-height: calc(100vh - 36px);
     background: var(--body);
     overflow-y: auto;
     overflow-x: hidden;

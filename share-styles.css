@@ -8,25 +8,23 @@
     padding: 0;
 }
 
-/* Layout Grid */
-.share-grid {
-    display: grid;
-    grid-template-columns: 200px 1fr;
-    gap: 8px;
-    margin: 8px 0;
-}
-
 /* ========== 2. SIDEBAR NAVIGATION ========== */
-.share-sidebar {
+.share-navbar {
     background: var(--card-bg);
     border-radius: var(--radius-md);
     border: 1px solid var(--border);
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
     padding: 6px;
-    height: fit-content;
-    position: sticky;
-    top: 16px;
+    /* Ensure it doesn't grow wider than container */
+    max-width: 100%;
+    /* Optional: hide scrollbar on Firefox/Edge */
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
 }
-
+    
 .share-nav-item {
     display: flex;
     align-items: center;
@@ -366,65 +364,6 @@
 .loading-placeholder p {
     font-size: 0.75rem;
     opacity: 0.5;
-}
-
-/* ========== 12. RESPONSIVE DESIGN ========== */
-/* ========== 12. RESPONSIVE DESIGN ========== */
-@media (max-width: 768px) {
-    .share-grid {
-        grid-template-columns: 1fr;
-        gap: 0;
-    }
-    
-    .share-sidebar {
-        position: static;
-        order: 1;
-        /* New: horizontal scrolling instead of wrapping */
-        display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        gap: 4px;
-        padding: 6px;
-        /* Ensure it doesn't grow wider than container */
-        max-width: 100%;
-        /* Optional: hide scrollbar on Firefox/Edge */
-        scrollbar-width: thin;
-        -webkit-overflow-scrolling: touch;
-    }
-    
-    /* Each nav item stays inline, no wrapping */
-    .share-nav-item {
-        flex: 0 0 auto;
-        min-width: auto;    /* allow natural width */
-        white-space: nowrap;
-        padding: 6px 12px;  /* slightly more horizontal padding */
-    }
-    
-    /* Custom scrollbar styling (optional) */
-    .share-sidebar::-webkit-scrollbar {
-        height: 4px;
-    }
-    .share-sidebar::-webkit-scrollbar-track {
-        background: var(--border);
-        border-radius: 2px;
-    }
-    .share-sidebar::-webkit-scrollbar-thumb {
-        background: var(--primary);
-        border-radius: 2px;
-    }
-    
-    .share-content {
-        order: 2;
-    }
-    
-    .form-row {
-        grid-template-columns: 1fr;
-        gap: 8px;
-    }
-    
-    .form-group.full-width {
-        grid-column: span 1;
-    }
 }
 
 /* ========== 13. UTILITY CLASSES ========== */
