@@ -169,116 +169,37 @@ function startViewOnceCountdown(callback) {
     }, 1000);
 }
 
-// Build mixed content (text + photos)
-function buildMixedHTML() {
-    const title = linkData.title || 'Shared Content';
-    const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword
-        ? '<span class="badge-xdrive badge-password">Protected</span>'
-        : '<span class="badge-xdrive badge-open">Open Access</span>';
+function buildMetaFooter() {
+    const views  = linkData.views || 0;
+    const unique = linkData.uniqueVisitors || 0;
 
-    let html = `<div class="content-display-card">
-        <div class="content-header">
-            <div class="content-title"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(title)}</div>
-            <div class="badge-group">${accessBadge} ${viewOnceBadge}</div>
+    let meta = `<div class="meta-footer">`;
+
+    if (linkData.expiration) {
+        const exp = new Date(linkData.expiration).toLocaleString([], {
+            month: 'short', day: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        });
+        meta += `
+            <div class="meta-field">
+                <i class="fa-solid fa-clock"></i>
+                <span class="meta-label">Expires:</span>
+                <span class="meta-value">${escapeHtml(exp)}</span>
+            </div>`;
+    }
+
+    meta += `
+        <div class="meta-field">
+            <i class="fa-solid fa-eye"></i>
+            <span class="meta-label">Views:</span>
+            <span class="meta-value">${views}</span>
+        </div>
+        <div class="meta-field">
+            <i class="fa-solid fa-users"></i>
+            <span class="meta-label">Unique:</span>
+            <span class="meta-value">${unique}</span>
         </div>`;
 
-    if (linkData.textContent && linkData.textContent.trim()) {
-        html += `<div class="content-body-text">${escapeHtml(linkData.textContent).replace(/\n/g, '<br>')}</div>`;
-    }
-
-    const photos = linkData.photos || [];
-    if (photos.length > 0) {
-        currentPhotos = photos;
-        html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
-        photos.forEach((photo, idx) => {
-            const imgSrc = photo.dataUrl || photo.url;
-            const imgHtml = `<img src="${imgSrc}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
-            const watermarkHtml = linkData.watermarkText
-                ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
-                : imgHtml;
-            const isWatermarked = linkData.watermarkText ? 'true' : 'false';
-            html += `
-                <div class="photo-card-xdrive" data-photo-index="${idx}" data-watermarked="${isWatermarked}">
-                    ${watermarkHtml}
-                    <div class="photo-info">
-                        <div class="photo-meta">${photo.size ? photo.size : ''} ${photo.date ? photo.date : ''}</div>
-                    </div>
-                </div>
-            `;
-        });
-        html += `</div>`;
-    }
-
-    html += buildMetaFooter() + `</div>`;
-    return html;
-}
-
-function buildTextHTML() {
-    const title = linkData.title || 'Untitled';
-    const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword
-        ? '<span class="badge-xdrive badge-password">Protected</span>'
-        : '<span class="badge-xdrive badge-open">Open Access</span>';
-    return `
-        <div class="content-display-card">
-            <div class="content-header">
-                <div class="content-title"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(title)}</div>
-                <div class="badge-group">${accessBadge} ${viewOnceBadge}</div>
-            </div>
-            <div class="content-body-text">${escapeHtml(linkData.textContent || 'No content available.').replace(/\n/g, '<br>')}</div>
-            ${buildMetaFooter()}
-        </div>
-    `;
-}
-
-function buildPhotoHTML() {
-    const photos = linkData.photos || [];
-    const title = linkData.title || 'Shared Photos';
-    const viewOnceBadge = linkData.viewOnce ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
-    const accessBadge = linkData.hasPassword
-        ? '<span class="badge-xdrive badge-password">Protected</span>'
-        : '<span class="badge-xdrive badge-open">Open</span>';
-
-    if (!photos.length) {
-        return `<div class="content-display-card"><div class="content-header"><div class="content-title">${escapeHtml(title)}</div><div class="badge-group">${accessBadge} ${viewOnceBadge}</div></div><div class="content-body-text">No photos available in this share.</div>${buildMetaFooter()}</div>`;
-    }
-
-    currentPhotos = photos;
-    let galleryHTML = `<div class="content-display-card">
-        <div class="content-header">
-            <div class="content-title"><i class="fa-regular fa-images"></i> ${escapeHtml(title)}</div>
-            <div class="badge-group"><span class="badge-xdrive badge-photos">${photos.length} photo${photos.length !== 1 ? 's' : ''}</span>${accessBadge}${viewOnceBadge}</div>
-        </div>
-        <div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
-
-    photos.forEach((photo, idx) => {
-        const imgSrc = photo.dataUrl || photo.url;
-        const imgHtml = `<img src="${imgSrc}" alt="${escapeHtml(photo.name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
-        const watermarkHtml = linkData.watermarkText
-            ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
-            : imgHtml;
-        const isWatermarked = linkData.watermarkText ? 'true' : 'false';
-        galleryHTML += `
-            <div class="photo-card-xdrive" data-photo-index="${idx}" data-watermarked="${isWatermarked}">
-                ${watermarkHtml}
-                <div class="photo-info">
-                    <div class="photo-meta">${photo.size ? photo.size : ''} ${photo.date ? photo.date : ''}</div>
-                </div>
-            </div>
-        `;
-    });
-
-    galleryHTML += `</div>${buildMetaFooter()}</div>`;
-    return galleryHTML;
-}
-
-function buildMetaFooter() {
-    const views = linkData.views || 0;
-    const unique = linkData.uniqueVisitors || 0;
-    let meta = `<div class="meta-footer">`;
-    if (linkData.expiration) meta += `<span>Expires: ${new Date(linkData.expiration).toLocaleString()}</span>`;
-    meta += `<span>Viewed ${views} time${views !== 1 ? 's' : ''} · ${unique} unique visitor${unique !== 1 ? 's' : ''}</span>`;
     meta += `</div>`;
     return meta;
 }
@@ -286,7 +207,9 @@ function buildMetaFooter() {
 // Core display logic
 async function displayContent() {
     if (isContentDisplayed) return;
+
     try {
+        // ── 1. Unique-visitor gate ──
         try {
             await incrementUniqueVisitor(linkId);
         } catch (err) {
@@ -297,50 +220,101 @@ async function displayContent() {
             throw err;
         }
 
+        // ── 2. Increment view counter ──
         await incrementViews();
 
-        // ── Lazy-load photos on first display ──
+        // ── 3. Lazy-load photos from the separate tree ──
         if (!linkData.photos) {
             const photosData = await getData(`sharePhotos/${linkId}`);
             linkData.photos = photosData ? Object.values(photosData) : [];
         }
 
+        // ── 4. Build HTML ──
         const contentDisplayDiv = document.getElementById('contentDisplay');
-        const contentType = linkData.type || 'text';
-        let html = '';
-        if (contentType === 'mixed') {
-            html = buildMixedHTML();
-        } else if (contentType === 'photos') {
-            html = buildPhotoHTML();
-        } else {
-            html = buildTextHTML();
-        }
+        const html = buildContentHTML();
 
-        // ── Render it ──
+        // ── 5. Render it ──
         contentDisplayDiv.innerHTML = html;
         document.getElementById('unlockSection').style.display = 'none';
         document.getElementById('contentSection').style.display = 'block';
         isContentDisplayed = true;
 
-        if (document.getElementById('passwordInput')) {
-            document.getElementById('passwordInput').value = '';
-        }
+        // Clear any typed password
+        const pwField = document.getElementById('passwordInput');
+        if (pwField) pwField.value = '';
 
-        // Attach photo modal / gallery handlers when there are photos
-        if ((contentType === 'mixed' && linkData.photos && linkData.photos.length)
-            || contentType === 'photos') {
+        // ── 6. Attach photo gallery/modal handlers if photos exist ──
+        if (linkData.photos && linkData.photos.length > 0) {
             attachPhotoEvents();
         }
 
-        // Start the view-once countdown
+        // ── 7. Start view-once self-destruct countdown ──
         if (linkData.viewOnce && !linkData.isDestroyed) {
             startViewOnceCountdown();
         }
+
     } catch (err) {
-        console.error(err);
+        console.error('[displayContent]', err);
         showError(`Display error: ${err.message}`);
     }
 }
+
+function buildContentHTML() {
+    const title        = linkData.title || 'Shared Content';
+    const text         = (linkData.textContent || '').trim();
+    const photos       = linkData.photos || [];
+    const hasText      = text.length > 0;
+    const hasPhotos    = photos.length > 0;
+
+    const viewOnceBadge = linkData.viewOnce
+        ? '<span class="badge-xdrive badge-viewonce">View Once</span>' : '';
+    const accessBadge = linkData.hasPassword
+        ? '<span class="badge-xdrive badge-password">Protected</span>'
+        : '<span class="badge-xdrive badge-open">Open Access</span>';
+    const photoBadge = hasPhotos
+        ? `<span class="badge-xdrive badge-photos">${photos.length} photo${photos.length !== 1 ? 's' : ''}</span>` : '';
+
+    let html = `<div class="content-display-card">
+        <div class="content-header">
+            <div class="content-title">
+                <i class="fa-regular ${hasPhotos ? 'fa-images' : 'fa-file-lines'}"></i>
+                ${escapeHtml(title)}
+            </div>
+            <div class="badge-group">${photoBadge}${accessBadge}${viewOnceBadge}</div>
+        </div>`;
+
+    if (hasText) {
+        html += `<div class="content-body-text">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`;
+    }
+
+    if (hasPhotos) {
+        currentPhotos = photos;
+        html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
+        photos.forEach((photo, idx) => {
+            const imgSrc = photo.dataUrl || photo.url;
+            const imgHtml = `<img src="${imgSrc}" alt="${escapeHtml(photo.name || '')}" loading="lazy" onerror="this.src='https://via.placeholder.com/300?text=Error'">`;
+            const watermarkHtml = linkData.watermarkText
+                ? `<span class="watermarked-image" data-watermark="${escapeHtml(linkData.watermarkText)}">${imgHtml}</span>`
+                : imgHtml;
+            html += `
+                <div class="photo-card-xdrive" data-photo-index="${idx}" data-watermarked="${linkData.watermarkText ? 'true' : 'false'}">
+                    ${watermarkHtml}
+                    <div class="photo-info">
+                        <div class="photo-meta">${escapeHtml(photo.name || '')}</div>
+                    </div>
+                </div>`;
+        });
+        html += `</div>`;
+    }
+
+    if (!hasText && !hasPhotos) {
+        html += `<div class="content-body-text" style="opacity:0.6; font-style:italic;">This share has no content.</div>`;
+    }
+
+    html += buildMetaFooter() + `</div>`;
+    return html;
+}
+
 
 function attachPhotoEvents() {
     const gallery = document.getElementById('photoGalleryGrid');

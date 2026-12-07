@@ -28,21 +28,34 @@
             <div class="xdrive-content">
                 <!-- Unlock Section -->
                 <div id="unlockSection">
-                    <div id="openAccessMessage" style="display: none;">
-                        <button id="viewOpenContentBtn" class="btn btn-primary">
-                            <i class="fa-solid fa-eye"></i> View Content
-                        </button>
-                    </div>
-                    <div id="passwordAccessMessage" style="display: none;">
-                        <div class="form-group-xdrive">
-                            <label class="form-label">ACCESS PASSWORD</label>
-                            <input type="password" id="passwordInput" class="xdrive-input" placeholder="Enter content password" autocomplete="off" />
+                    <div class="section-card">
+                        <div class="section-card-header">
+                            <div class="section-card-title">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                <span>Secure Content</span>
+                            </div>
+                            <span class="section-card-badge">
+                                <i class="fa-solid fa-lock"></i> Encrypted
+                            </span>
                         </div>
-                        <button id="unlockBtn" class="btn btn-primary">
-                            <i class="fa-solid fa-key"></i> Unlock Content
-                        </button>
+                        <div class="section-card-content">
+                            <div id="openAccessMessage" style="display: none;">
+                                <button id="viewOpenContentBtn" class="btn btn-primary">
+                                    <i class="fa-solid fa-eye"></i> View Content
+                                </button>
+                            </div>
+                            <div id="passwordAccessMessage" style="display: none;">
+                                <div class="form-group-xdrive">
+                                    <label class="form-label">ACCESS PASSWORD</label>
+                                    <input type="password" id="passwordInput" class="xdrive-input" placeholder="Enter content password" autocomplete="off" />
+                                </div>
+                                <button id="unlockBtn" class="btn btn-primary">
+                                    <i class="fa-solid fa-key"></i> Unlock Content
+                                </button>
+                            </div>
+                            <div id="errorMessage" class="error-message-xdrive" style="display: none;"></div>
+                        </div>
                     </div>
-                    <div id="errorMessage" class="error-message-xdrive" style="display: none;"></div>
                 </div>
 
                 <!-- Content Display Section -->
@@ -60,7 +73,7 @@
 
                 <div id="loading" class="loading-overlay" style="display: none;">
                     <div class="spinner-xdrive"></div>
-                    <div style="font-size: 0.75rem; color: var(--text-secondary);">Loading secure content...</div>
+                    <div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;">Loading secure content...</div>
                 </div>
             </div>
         </div>

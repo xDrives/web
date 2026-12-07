@@ -30,7 +30,7 @@ body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: var(--body-bg);
     min-height: 100vh;
-    padding: 16px;
+    padding: 8px;
     color: var(--text-primary);
 }
 
@@ -43,7 +43,7 @@ body {
 /* xdrive Style Card */
 .xdrive-card {
     background: var(--card-bg);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     overflow: hidden;
     animation: fadeInUp 0.4s ease-out;
@@ -55,14 +55,14 @@ body {
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* Header - matches xdrive navbar aesthetic */
+/* Header — matches share-module .section-card-header */
 .xdrive-header {
-    background: rgba(33, 158, 188, 0.08);
+    background: rgba(33, 158, 188, 0.06);
     padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     flex-wrap: wrap;
     justify-content: space-between;
 }
@@ -70,58 +70,57 @@ body {
 .header-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .header-brand i {
-    font-size: 28px;
+    font-size: 18px;
     color: var(--primary);
 }
 
 .header-brand h1 {
-    font-size: 1.4rem;
-    font-weight: 700;
-    background: linear-gradient(135deg, var(--primary), var(--primary-light));
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    letter-spacing: -0.3px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--primary);
+    letter-spacing: -0.2px;
+    margin: 0;
 }
 
 .security-chip {
     display: flex;
     align-items: center;
-    gap: 6px;
-    background: rgba(33, 158, 188, 0.15);
-    padding: 6px 14px;
-    border-radius: 40px;
-    font-size: 0.75rem;
+    gap: 5px;
+    background: rgba(33, 158, 188, 0.12);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.6rem;
     font-weight: 500;
     color: var(--primary-light);
+    white-space: nowrap;
 }
 
 .security-chip i {
-    font-size: 16px;
+    font-size: 11px;
 }
 
 /* Content Area */
 .xdrive-content {
-    padding: 12px;
+    padding: 4px;
 }
 
-/* Form styling - matches xdrive inputs */
+/* Form styling — matches xdrive inputs */
 .form-group-xdrive {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 
 .form-label {
     display: block;
-    font-size: 0.7rem;
-    font-weight: 600;
+    font-size: 0.6rem;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--text-secondary);
-    margin-bottom: 8px;
+    margin-bottom: 4px;
 }
 
 .xdrive-input {
@@ -129,9 +128,9 @@ body {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 6px 8px;
+    padding: 6px 10px;
     color: var(--text-primary);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-family: 'Inter', monospace;
     transition: all 0.2s ease;
 }
@@ -140,15 +139,15 @@ body {
     outline: none;
 }
 
-/* Buttons - xdrive style */
+/* Buttons — xdrive style */
 .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 6px 14px;
+    padding: 4px 10px;
     border-radius: var(--radius-sm);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: 0.75rem;
     cursor: pointer;
     border: none;
     gap: 6px;
@@ -181,43 +180,110 @@ body {
     border: 1px solid rgba(187, 120, 13, 0.4);
 }
 
-/* Content display - xdrive cards */
-.content-display-card {
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: var(--radius-md);
+/* ============================================================
+   SECTION CARD — mirrors share-module's .section-card
+   Used by the unlock screen so it matches the content card.
+   ============================================================ */
+.section-card {
+    background: rgba(255, 255, 255, 0.02);
     border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin: 4px 0;
     overflow: hidden;
 }
 
+.section-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(33, 158, 188, 0.06);
+    border-bottom: 1px solid var(--border);
+}
+
+.section-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--primary);
+}
+
+.section-card-title .fas,
+.section-card-title .fa-solid {
+    font-size: 18px;
+}
+
+.section-card-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(33, 158, 188, 0.12);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.6rem;
+    font-weight: 500;
+    color: var(--primary-light);
+    white-space: nowrap;
+}
+
+.section-card-badge .fas {
+    font-size: 11px;
+}
+
+.section-card-content {
+    padding: 8px;
+}
+
+/* ============================================================
+   CONTENT DISPLAY CARD
+   ============================================================ */
+.content-display-card {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin: 4px 0;
+}
+
 .content-header {
-    padding: 18px 22px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
-    background: rgba(33, 158, 188, 0.04);
+    gap: 8px;
+    background: rgba(33, 158, 188, 0.06);
 }
 
 .content-title {
-    font-size: 1.2rem;
+    font-size: 0.9rem;
     font-weight: 600;
+    color: var(--primary);
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
+.content-title .fas,
+.content-title .fa-regular {
+    font-size: 18px;
+}
+
 .badge-group {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
 }
 
 .badge-xdrive {
-    padding: 4px 12px;
-    border-radius: 40px;
-    font-size: 0.7rem;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.6rem;
     font-weight: 500;
     background: rgba(255,255,255,0.08);
     border: 1px solid var(--border);
@@ -245,24 +311,24 @@ body {
 }
 
 .content-body-text {
-    padding: 22px;
-    line-height: 1.6;
-    font-size: 0.9rem;
+    padding: 10px 12px;
+    line-height: 1.5;
+    font-size: 0.8rem;
     white-space: pre-wrap;
     word-break: break-word;
 }
 
-/* Photo gallery - xdrive grid */
+/* Photo gallery — xdrive grid */
 .photo-gallery-xdrive {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 16px;
-    padding: 22px;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 6px;
+    padding: 8px;
 }
 
 .photo-card-xdrive {
     background: rgba(0,0,0,0.3);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     overflow: hidden;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -270,9 +336,9 @@ body {
 }
 
 .photo-card-xdrive:hover {
-    transform: translateY(-3px);
+    transform: translateY(-1px);
     border-color: var(--primary);
-    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
 }
 
 /* Watermarked photos – not clickable */
@@ -297,39 +363,79 @@ body {
 }
 
 .photo-info {
-    padding: 10px 12px;
+    padding: 4px 6px;
 }
 
 .photo-name {
-    font-size: 0.75rem;
+    font-size: 0.65rem;
     font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .photo-meta {
+    font-size: 0.55rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Meta footer — compact field grid */
+.meta-footer {
+    display: flex;
+    flex-wrap: wrap;
+    background: rgba(0, 0, 0, 0.1);
+    border-top: 1px solid var(--border);
     font-size: 0.65rem;
     color: var(--text-secondary);
 }
 
-/* Meta footer */
-.meta-footer {
-    padding: 16px 22px;
-    border-top: 1px solid var(--border);
-    font-size: 0.7rem;
-    color: var(--text-secondary);
+.meta-field {
     display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    background: rgba(0,0,0,0.1);
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border-right: 1px solid var(--border);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.meta-field:last-child {
+    border-right: none;
+}
+
+.meta-field .fas {
+    font-size: 0.6rem;
+    opacity: 0.7;
+    flex-shrink: 0;
+}
+
+.meta-label {
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    opacity: 0.8;
+    flex-shrink: 0;
+}
+
+.meta-value {
+    font-family: monospace;
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 
 /* ===== Footer ===== */
 .xdrive-footer {
-    margin-top: 20px;
+    margin-top: 8px;
     background: rgba(0, 0, 0, 0.2);
     border-radius: var(--radius-md);
     border: 1px solid var(--border);
@@ -337,12 +443,12 @@ body {
 }
 
 .footer-row {
-    padding: 16px 22px;
+    padding: 8px 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 8px;
 }
 
 .apk-row {
@@ -356,56 +462,56 @@ body {
 
 .signup-row p {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.75rem;
     color: var(--text-secondary);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
 .signup-row .btn-sm {
-    padding: 4px 12px;
-    font-size: 0.75rem;
+    padding: 3px 10px;
+    font-size: 0.7rem;
 }
 
 /* APK info (unchanged) */
 .apk-info {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
 }
 .apk-info i {
-    font-size: 28px;
+    font-size: 22px;
     color: var(--primary);
 }
 .apk-text h4 {
-    font-size: 0.9rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     color: var(--primary-light);
 }
 .apk-text p {
-    font-size: 0.7rem;
+    font-size: 0.65rem;
     color: var(--text-secondary);
 }
 .apk-download-btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     background: var(--primary);
     color: #fff;
-    padding: 6px 10px;
-    border-radius: 40px;
+    padding: 4px 10px;
+    border-radius: 20px;
     text-decoration: none;
     font-weight: 600;
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     transition: all 0.2s ease;
     box-shadow: 0 2px 8px rgba(33, 158, 188, 0.3);
 }
 .apk-download-btn i {
-    font-size: 16px;
+    font-size: 13px;
 }
 
 /* Timer - single clean component */
@@ -421,13 +527,13 @@ body {
 .destroyed-message {
     text-align: center;
     padding: 12px;
-    margin: 12px;
+    margin: 8px;
 }
 
 .destroyed-message i {
-    font-size: 32px;
+    font-size: 28px;
     color: var(--danger);
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 
 /* Modal for photos - xdrive dark theme */
@@ -520,30 +626,33 @@ body {
     text-align: center;
     padding: 20px;
 }
+
 .spinner-xdrive {
-    width: 40px;
-    height: 40px;
+    width: 28px;
+    height: 28px;
     border: 3px solid rgba(33,158,188,0.2);
     border-top: 3px solid var(--primary);
     border-radius: 50%;
     animation: spin 1s linear infinite;
-    margin: 0 auto 12px;
+    margin: 0 auto 8px;
 }
+
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .error-message-xdrive {
     background: rgba(185,45,45,0.15);
     border-left: 3px solid var(--danger);
-    padding: 6px 10px;
+    padding: 5px 8px;
     border-radius: var(--radius-sm);
-    margin-top: 12px;
-    font-size: 0.85rem;
+    margin-top: 8px;
+    font-size: 0.72rem;
     color: #f87171;
 }
 
 .button-group {
     display: flex;
-    gap: 12px;
+    gap: 8px;
+    padding: 4px 8px;
 }
 
 /* Temporary message styling */
@@ -629,25 +738,25 @@ body {
 .watermarked-image::after {
     content: attr(data-watermark);
     position: absolute;
-    bottom: 20px;
-    right: 20px;
+    bottom: 10px;
+    right: 10px;
     background: rgba(0, 0, 0, 0.8);
     color: #fff;
-    padding: 8px 22px;
-    border-radius: 40px;
-    font-size: 1rem;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.65rem;
     font-weight: 700;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
-    border: 2px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.25);
     pointer-events: none;
     user-select: none;
     white-space: nowrap;
     max-width: 85%;
     text-overflow: ellipsis;
     overflow: hidden;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
     z-index: 2;
-    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
 }
