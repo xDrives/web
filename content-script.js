@@ -122,16 +122,17 @@ async function incrementViews() {
 async function destroyViewOnceLink() {
     if (!linkData || !linkData.viewOnce || linkData.isDestroyed) return;
     try {
+        // 1. Flag the link — this is what the anon-delete rule checks.
         const destroyed = await putData(`shareLinks/${linkId}/isDestroyed`, true);
-        if (destroyed) {
-            linkData.isDestroyed = true;
-            isDestroyed = true;
+        if (!destroyed) return;
 
-            // NEW: also wipe the photos from the DB
-            try {
-                await fetch(`${MAIN_DB_URL}/sharePhotos/${linkId}.json`, { method: 'DELETE' });
-            } catch (_) { /* non-fatal */ }
-        }
+        linkData.isDestroyed = true;
+        isDestroyed = true;
+
+        // 2. Now the rule allows anon delete of the photos subtree.
+        try {
+            await fetch(`${MAIN_DB_URL}/sharePhotos/${linkId}.json`, { method: 'DELETE' });
+        } catch (_) { /* non-fatal — isDestroyed already blocks reads */ }
     } catch (err) {
         console.error("Destroy error:", err);
     }
