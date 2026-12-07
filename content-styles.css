@@ -40,67 +40,9 @@ body {
     margin: 0 auto;
 }
 
-/* xdrive Style Card */
-.xdrive-card {
-    background: var(--card-bg);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    overflow: hidden;
-    animation: fadeInUp 0.4s ease-out;
-    box-shadow: var(--shadow);
-}
-
 @keyframes fadeInUp {
     from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }
-}
-
-/* Header — matches share-module .section-card-header */
-.xdrive-header {
-    background: rgba(33, 158, 188, 0.06);
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    justify-content: space-between;
-}
-
-.header-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.header-brand i {
-    font-size: 18px;
-    color: var(--primary);
-}
-
-.header-brand h1 {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--primary);
-    letter-spacing: -0.2px;
-    margin: 0;
-}
-
-.security-chip {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    background: rgba(33, 158, 188, 0.12);
-    padding: 3px 10px;
-    border-radius: 20px;
-    font-size: 0.6rem;
-    font-weight: 500;
-    color: var(--primary-light);
-    white-space: nowrap;
-}
-
-.security-chip i {
-    font-size: 11px;
 }
 
 /* Content Area */
