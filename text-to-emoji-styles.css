@@ -1,0 +1,20 @@
+/* Text to Emoji Module - Matching Text Repeater Design */
+
+.text-to-emoji-module {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+/* Main Content */
+.emoji-main {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Form Elements */
+.emoji-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}

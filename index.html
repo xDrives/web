@@ -13,6 +13,8 @@
         <link rel="stylesheet" href="zipper-styles.css">
         <link rel="stylesheet" href="settings-styles.css">
         <link rel="stylesheet" href="share-styles.css">
+        <link rel="stylesheet" href="text-to-emoji-styles.css">
+        <link rel="stylesheet" href="text-repeater-styles.css">
     </head>
     <body data-theme="dark">
         <!-- TOP NAVIGATION BAR -->
@@ -32,6 +34,16 @@
                 <li class="menu-item active" data-page="home">
                     <a href="#home" class="menu-link" data-tooltip="Notes">
                         <span class="material-icons menu-icon">note</span>
+                    </a>
+                </li>
+                <li class="menu-item" data-page="emoji">
+                    <a href="#emoji" class="menu-link" data-tooltip="Emoji">
+                        <span class="material-icons menu-icon">emoji_emotions</span>
+                    </a>
+                </li>
+                <li class="menu-item" data-page="repeater">
+                    <a href="#repeater" class="menu-link" data-tooltip="Repeater">
+                        <span class="material-icons menu-icon">repeat</span>
                     </a>
                 </li>
                 <li class="menu-item" data-page="zipper">
@@ -75,6 +87,12 @@
             <section id="home-page" class="page-section active">
                 <div id="home-container"></div>
             </section>
+            <section id="emoji-page" class="page-section">
+                <div id="emoji-container"></div>
+            </section>
+            <section id="repeater-page" class="page-section">
+                <div id="repeater-container"></div>
+            </section>
             <section id="zipper-page" class="page-section">
                 <div id="zipper-container"></div>
             </section>
@@ -99,6 +117,8 @@
         <script src="settings-module.js"></script>
 
         <script src="notes-module.js"></script>
+        <script src="text-to-emoji-module.js"></script>
+        <script src="text-repeater-module.js"></script>
         <script src="share-module.js"></script>
         <script src="zipper-module.js"></script>
         <script src="credential-manager.js"></script>

@@ -426,6 +426,16 @@ class xDriveApp {
                     shareModule.render('share-container');
                 }
                 break;
+            case 'emoji-page':
+                if (typeof emojiArtModule !== 'undefined') {
+                    emojiArtModule.render('emoji-container');
+                }
+                break;
+            case 'repeater-page':
+                if (typeof textRepeaterModule !== 'undefined') {
+                    textRepeaterModule.render('repeater-container');
+                }
+                break;
             case 'zipper-page':
                 if (typeof zipperModule !== 'undefined') {
                     zipperModule.render('zipper-container');
