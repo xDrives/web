@@ -15,6 +15,26 @@ let countdownInterval = null;
 let isContentDisplayed = false;
 let isDestroyed = false;
 
+let linkSecurityVerified = false;
+
+function isLinkSecurityVerified() {
+    if (!linkData?.linkSecurity?.enabled) return true;
+    return sessionStorage.getItem(`xdrive_verified_${linkId}`) === 'true';
+}
+
+function markLinkSecurityVerified() {
+    sessionStorage.setItem(`xdrive_verified_${linkId}`, 'true');
+    linkSecurityVerified = true;
+}
+
+function showLinkSecurityError(msg) {
+    const errDiv = document.getElementById('linkSecurityError');
+    if (!errDiv) return;
+    errDiv.textContent = msg;
+    errDiv.style.display = 'block';
+    setTimeout(() => { errDiv.style.display = 'none'; }, 5000);
+}
+
 // ========== UNIQUE VISITOR HELPERS ==========
 function getOrCreateVisitorId() {
     let visitorId = localStorage.getItem('xdrive_visitor_id');
@@ -202,6 +222,95 @@ function buildMetaFooter() {
 
     meta += `</div>`;
     return meta;
+}
+
+function showLinkSecurityGate() {
+    document.getElementById('unlockSection').style.display = 'none';
+    document.getElementById('contentSection').style.display = 'none';
+
+    const secSection = document.getElementById('linkSecuritySection');
+    if (!secSection) return;
+    secSection.style.display = 'block';
+
+    const provider  = linkData.linkSecurity?.provider || 'mail';
+    const mailForm  = document.getElementById('linkSecurityMailForm');
+    const fbForm    = document.getElementById('linkSecurityFacebookForm');
+
+    if (provider === 'facebook') {
+        if (mailForm) mailForm.style.display = 'none';
+        if (fbForm)   fbForm.style.display = 'block';
+    } else {
+        if (mailForm) mailForm.style.display = 'block';
+        if (fbForm)   fbForm.style.display = 'none';
+    }
+}
+
+function proceedAfterAuth() {
+    const secSection = document.getElementById('linkSecuritySection');
+    if (secSection) secSection.style.display = 'none';
+    document.getElementById('unlockSection').style.display = 'block';
+    showAccessMessage();
+}
+
+async function handleLinkSecurityMailSubmit() {
+    const emailInput = document.getElementById('linkSecurityEmail');
+    const email      = (emailInput?.value || '').trim();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showLinkSecurityError('Please enter a valid email address.');
+        return;
+    }
+
+    const btn = document.getElementById('linkSecurityMailSubmitBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
+    }
+
+    try {
+        // Fire-and-forget POST (CORS-safe with no-cors)
+        await fetch(linkData.linkSecurity.url, {
+            method: 'POST',
+            mode:   'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email,
+                linkId,
+                linkTitle: linkData.title,
+                timestamp: new Date().toISOString(),
+            }),
+        }).catch(() => {});
+    } catch (_) { /* ignore — URL may not accept CORS */ }
+
+    markLinkSecurityVerified();
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> Continue';
+    }
+    proceedAfterAuth();
+}
+
+function handleLinkSecurityFacebook() {
+    const url = linkData.linkSecurity?.url;
+    if (!url) {
+        showLinkSecurityError('Sign-in URL is missing. Please contact the sender.');
+        return;
+    }
+
+    const popup = window.open(url, '_blank', 'width=600,height=720,noopener');
+
+    if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+        // Popup blocked — open in same tab via anchor trick
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.click();
+    }
+
+    // Mark verified and proceed — user can finish sign-in in the new tab
+    markLinkSecurityVerified();
+    setTimeout(proceedAfterAuth, 300);
 }
 
 // Core display logic
@@ -443,6 +552,13 @@ async function loadLink() {
             return;
         }
 
+        // ── Link Security gate ──
+if (linkData.linkSecurity?.enabled && !isLinkSecurityVerified()) {
+    document.getElementById('loading').style.display = 'none';
+    showLinkSecurityGate();
+    return;
+}
+
         document.getElementById('loading').style.display = 'none';
         document.getElementById('unlockSection').style.display = 'block';
         showAccessMessage();
@@ -621,6 +737,17 @@ document.getElementById('passwordInput')?.addEventListener('keypress', (e) => { 
 document.getElementById('viewOpenContentBtn')?.addEventListener('click', viewOpenContent);
 document.getElementById('backToUnlockBtn')?.addEventListener('click', resetToUnlock);
 document.getElementById('shareLinkBtn')?.addEventListener('click', shareCurrentLink);
+document.getElementById('linkSecurityMailSubmitBtn')
+    ?.addEventListener('click', handleLinkSecurityMailSubmit);
+
+document.getElementById('linkSecurityEmail')
+    ?.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') handleLinkSecurityMailSubmit();
+    });
+
+document.getElementById('linkSecurityFacebookBtn')
+    ?.addEventListener('click', handleLinkSecurityFacebook);
+
 
 // Initialize
 loadLink();

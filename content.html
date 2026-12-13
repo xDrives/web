@@ -14,56 +14,97 @@
 </head>
 <body>
     <div class="container">
-        <div class="xdrive-content">
-            <!-- Unlock Section -->
-            <div id="unlockSection">
-                <div class="section-card">
-                    <div class="section-card-header">
-                        <div class="section-card-title">
-                            <i class="fa-solid fa-shield-halved"></i>
-                            <span>xDrive Secure Content</span>
-                        </div>
-                        <span class="section-card-badge">
-                            <i class="fa-solid fa-lock"></i> Encrypted
-                        </span>
+        <!-- Unlock Section -->
+        <div id="unlockSection">
+            <div class="section-card">
+                <div class="section-card-header">
+                    <div class="section-card-title">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>xDrive Secure Content</span>
                     </div>
-                    <div class="section-card-content">
-                        <div id="openAccessMessage" style="display: none;">
-                            <button id="viewOpenContentBtn" class="btn btn-primary">
-                                <i class="fa-solid fa-eye"></i> View Content
-                            </button>
-                        </div>
-                        <div id="passwordAccessMessage" style="display: none;">
-                            <div class="form-group-xdrive">
-                                <label class="form-label">ACCESS PASSWORD</label>
-                                <input type="password" id="passwordInput" class="xdrive-input" placeholder="Enter content password" autocomplete="off" />
-                            </div>
-                            <button id="unlockBtn" class="btn btn-primary">
-                                <i class="fa-solid fa-key"></i> Unlock Content
-                            </button>
-                        </div>
-                        <div id="errorMessage" class="error-message-xdrive" style="display: none;"></div>
+                    <span class="section-card-badge">
+                        <i class="fa-solid fa-lock"></i> Encrypted
+                    </span>
+                </div>
+                <div class="section-card-content">
+                    <div id="openAccessMessage" style="display: none;">
+                        <button id="viewOpenContentBtn" class="btn btn-primary">
+                            <i class="fa-solid fa-eye"></i> View Content
+                        </button>
                     </div>
+                    <div id="passwordAccessMessage" style="display: none;">
+                        <div class="form-group-xdrive">
+                            <label class="form-label">ACCESS PASSWORD</label>
+                            <input type="password" id="passwordInput" class="xdrive-input" placeholder="Enter content password" autocomplete="off" />
+                        </div>
+                        <button id="unlockBtn" class="btn btn-primary">
+                            <i class="fa-solid fa-key"></i> Unlock Content
+                        </button>
+                    </div>
+                    <div id="errorMessage" class="error-message-xdrive" style="display: none;"></div>
                 </div>
             </div>
+        </div>
+        <!-- Link Security Gate -->
+<div id="linkSecuritySection" style="display: none;">
+    <div class="section-card">
+        <div class="section-card-header">
+            <div class="section-card-title">
+                <i class="fa-solid fa-user-shield"></i>
+                <span>Sign-In Required</span>
+            </div>
+            <span class="section-card-badge">
+                <i class="fa-solid fa-lock"></i> Protected
+            </span>
+        </div>
+        <div class="section-card-content">
+            <p style="font-size:0.85rem; margin-bottom:12px; opacity:0.85;">
+                The creator requires you to sign in before viewing this content.
+            </p>
 
-            <!-- Content Display Section -->
-            <div id="contentSection" style="display: none;">
-                <div id="contentDisplay"></div>
-                <div class="button-group" style="margin-top: 8px;">
-                    <button id="shareLinkBtn" class="btn btn-secondary">
-                        <i class="fa-solid fa-share-nodes"></i> Share Link
-                    </button>
-                    <button id="backToUnlockBtn" class="btn btn-secondary">
-                        <i class="fa-solid fa-arrow-left"></i> Go Back
-                    </button>
+            <!-- Mail Form -->
+            <div id="linkSecurityMailForm" style="display: none;">
+                <div class="form-group-xdrive">
+                    <label class="form-label">YOUR EMAIL</label>
+                    <input type="email" id="linkSecurityEmail" class="xdrive-input"
+                        placeholder="you@example.com" autocomplete="email" />
                 </div>
+                <button id="linkSecurityMailSubmitBtn" class="btn btn-primary">
+                    <i class="fa-solid fa-arrow-right"></i> Continue
+                </button>
             </div>
 
-            <div id="loading" class="loading-overlay" style="display: none;">
-                <div class="spinner-xdrive"></div>
-                <div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;">Loading secure content...</div>
+            <!-- Facebook Form -->
+            <div id="linkSecurityFacebookForm" style="display: none;">
+                <button id="linkSecurityFacebookBtn" class="btn btn-facebook">
+                    <i class="fa-brands fa-facebook"></i> Continue with Facebook
+                </button>
+                <p style="font-size:0.75rem; margin-top:12px; opacity:0.7;">
+                    Sign-in opens in a new tab. Return here to continue.
+                </p>
             </div>
+
+            <div id="linkSecurityError" class="error-message-xdrive" style="display: none;"></div>
+        </div>
+    </div>
+</div>
+
+        <!-- Content Display Section -->
+        <div id="contentSection" style="display: none;">
+            <div id="contentDisplay"></div>
+            <div class="button-group" style="margin-top: 8px;">
+                <button id="shareLinkBtn" class="btn btn-secondary">
+                    <i class="fa-solid fa-share-nodes"></i> Share Link
+                </button>
+                <button id="backToUnlockBtn" class="btn btn-secondary">
+                    <i class="fa-solid fa-arrow-left"></i> Go Back
+                </button>
+            </div>
+        </div>
+
+        <div id="loading" class="loading-overlay" style="display: none;">
+            <div class="spinner-xdrive"></div>
+            <div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;">Loading secure content...</div>
         </div>
 
         <!-- Footer Section with APK + Sign Up -->
