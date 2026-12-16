@@ -1,9 +1,4 @@
 // ==================== SHARE MODULE - EMAIL AUTH ====================
-// ==================== GOOGLE DRIVE CONFIG ====================
-const GOOGLE_CLIENT_ID = '897714338833-ic54i924oq79leki5og1kradnbjlrp78.apps.googleusercontent.com';
-const DRIVE_SCOPE      = 'https://www.googleapis.com/auth/drive.file';
-const DRIVE_FOLDER     = 'xDrive Shared Photos'; // optional folder in the user's Drive
-
 class ShareModule {
     constructor() {
         this.currentUser     = null;
@@ -24,11 +19,6 @@ class ShareModule {
         this.editMode          = false;
         this.currentEditLinkId = null;
         this.containerRendered = false;
-
-        this.driveAccessToken = null;
-    this.driveTokenExpiry = 0;
-    this.driveTokenClient = null;
-    this.driveFolderId    = null;
     }
 
     // ========== INITIALIZATION ==========
@@ -345,25 +335,21 @@ async loadUserLinks() {
         return true;
     }
 
-async deleteLink(linkId) {
-    if (!this.shareDB || !this.userId) return false;
-    try {
-        // Best-effort: remove the Drive files first
-        const link = this.secureLinks[linkId];
-        for (const p of (link?.photos || [])) {
-            if (p.driveFileId) await this.deleteDriveFile(p.driveFileId);
-        }
+    async deleteLink(linkId) {
+        if (!this.shareDB || !this.userId) return false;
 
-        await this.shareDB.ref(`sharePhotos/${linkId}`).remove();
-        await this.shareDB.ref(`shareLinks/${linkId}`).remove();
-        await this.shareDB.ref(`userLinks/${this.userId}/${linkId}`).remove();
-        delete this.secureLinks[linkId];
-        return true;
-    } catch (error) {
-        console.error('Error deleting link:', error);
-        return false;
+        try {
+            await this.shareDB.ref(`sharePhotos/${linkId}`).remove();
+            await this.shareDB.ref(`shareLinks/${linkId}`).remove();
+            await this.shareDB.ref(`userLinks/${this.userId}/${linkId}`).remove();
+            delete this.secureLinks[linkId];
+            console.log(`Link ${linkId} deleted from share database`);
+            return true;
+        } catch (error) {
+            console.error('Error deleting from share database:', error);
+            return false;
+        }
     }
-}
 
     async updateLinkStatus(linkId, newStatus) {
         if (!this.shareDB || !this.userId) return false;
@@ -609,17 +595,17 @@ updateWatermarkAvailability() {
                                                 placeholder="e.g., Vacation Memories, Secret Notes"
                                                 required maxlength="24">
                                         </div>
-
-                                        <!-- Collapsible: Text Content + Photos -->
+                                        
+                                        <!-- Collapsible: Photos + Note -->
                                         <div class="share-section-toggle" style="display: flex; align-items: center;" data-action="content">
                                             <div class="section-option-info">
                                                 <div class="section-option-icon">
                                                     <i class="fas fa-photo-video"></i>
                                                 </div>
                                                 <div>
-                                                    <div class="section-option-label">Text Content &amp; Photos</div>
+                                                    <div class="section-option-label">Photos &amp; Note</div>
                                                     <div class="section-option-desc">
-                                                        Optional text or images &nbsp;·&nbsp;
+                                                        Optional images or note &nbsp;·&nbsp;
                                                         <span id="selectedPhotoCount">0 photo(s) selected</span>
                                                     </div>
                                                 </div>
@@ -641,11 +627,11 @@ updateWatermarkAvailability() {
                                                 <input type="file" id="uploadPhotosInput" accept="image/*" multiple hidden>
                                                 <div class="form-help">Attach images from your device (max 5) – they will appear above.</div>
                                             </div>
-                                            <!-- Text content -->
+                                            <!-- Note (shown below photos in viewer) -->
                                             <div class="form-group">
-                                                <label class="form-label">Text Content</label>
+                                                <label class="form-label">Note</label>
                                                 <textarea id="linkContent" class="form-textarea" rows="4"
-                                                        placeholder="Write anything you want to share..."></textarea>
+                                                        placeholder="Write a note to show below the photos..."></textarea>
                                             </div>
                                         </div>
                                     </div>
@@ -687,55 +673,66 @@ updateWatermarkAvailability() {
                                         </div>
                                     </div>
                                     <div class="section-divider"></div>
-
-                                    <!-- View Once -->
+                                    <!-- Ephemeral Access (combined) -->
                                     <div class="section-option">
                                         <div class="section-option-info">
-                                            <div class="section-option-icon"><i class="fas fa-eye-slash"></i></div>
+                                            <div class="section-option-icon"><i class="fas fa-hourglass-half"></i></div>
                                             <div>
-                                                <div class="section-option-label">View Once</div>
-                                                <div class="section-option-desc">Content self-destructs after being viewed</div>
+                                                <div class="section-option-label">Ephemeral Access</div>
+                                                <div class="section-option-desc" id="ephemeralSummaryText">Limit who can open the link and how briefly</div>
                                             </div>
                                         </div>
                                         <label class="toggle-switch">
-                                            <input type="checkbox" id="viewOnceToggle">
+                                            <input type="checkbox" id="ephemeralToggle">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div class="section-option-container" id="viewOnceSecondsContainer" style="display: none;">
-                                        <div class="view-once-slider-row">
-                                            <span class="view-once-slider-label">View duration:</span>
-                                            <span class="view-once-slider-value" id="secondsValueDisplay">3</span>
-                                            <span class="view-once-slider-unit">seconds</span>
-                                        </div>
-                                        <input type="range" id="viewOnceSecondsSlider" min="1" max="10" step="1" value="3"
-                                            class="form-range">
-                                    </div>
-                                    <div class="section-divider"></div>
-
-                                    <!-- Limit Unique Viewers -->
-                                    <div class="section-option">
-                                        <div class="section-option-info">
-                                            <div class="section-option-icon"><i class="fas fa-users"></i></div>
-                                            <div>
-                                                <div class="section-option-label">Limit Unique Viewers</div>
-                                                <div class="section-option-desc">Restrict how many people can access this content</div>
+                                    <div class="section-option-container" id="ephemeralContainer" style="display: none;">
+                                        <!-- SINGLE ROW: checkbox · slider · stepper — each with label + desc -->
+                                        <div class="section-single-row">
+                                            <!-- ===== 1. View Once ===== -->
+                                            <div class="section-row-group">
+                                                <div class="ephemeral-control-label">
+                                                    <i class="fas fa-eye-slash"></i>&nbsp;View Once
+                                                </div>
+                                                <div class="view-once-checkbox">
+                                                    <input type="checkbox" id="viewOnceToggle" class="view-once-checkbox-input">
+                                                    <div class="ephemeral-duration-inline">
+                                                        <input type="range" id="viewOnceSecondsSlider"
+                                                            min="1" max="10" step="1" value="3"
+                                                            class="view-once-range">
+                                                        <span class="duration-value">
+                                                            <strong id="secondsValueDisplay">3</strong><span>s</span>
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div class="ephemeral-control-desc">
+                                                    Self-destruct after each viewer's countdown
+                                                </div>
+                                            </div>
+                                            <div class="horizontal-divider"></div>
+                                            <!-- ===== 2. Max Unique Viewers (stepper) ===== -->
+                                            <div class="section-row-group">
+                                                <div class="ephemeral-control-label">
+                                                    <i class="fas fa-users"></i>&nbsp;Max Unique Viewers
+                                                </div>
+                                                <div class="stepper">
+                                                    <button type="button" class="step-btn" id="maxViewersDecrement" aria-label="Decrease">
+                                                        <i class="fas fa-minus"></i>
+                                                    </button>
+                                                    <input type="number" id="maxViewersInput" class="step-input"
+                                                        min="1" max="1000" value="1" inputmode="numeric">
+                                                    <button type="button" class="step-btn" id="maxViewersIncrement" aria-label="Increase">
+                                                        <i class="fas fa-plus"></i>
+                                                    </button>
+                                                </div>
+                                                <div class="ephemeral-control-desc">
+                                                    Only this many people can open the link (1–1000).
+                                                </div>
                                             </div>
                                         </div>
-                                        <label class="toggle-switch">
-                                            <input type="checkbox" id="maxViewersToggle">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="section-option-container" id="maxViewersContainer" style="display: none;">
-                                        <input type="number" id="maxViewersInput" class="form-input"
-                                            placeholder="e.g., 10" min="1" max="1000" value="10">
-                                        <div class="form-help" style="margin-top: 4px;">
-                                            Max unique viewers (1-100). New visitors will be blocked once reached.
-                                        </div>
                                     </div>
                                     <div class="section-divider"></div>
-
                                     <!-- Watermark -->
                                     <div class="section-option">
                                         <div class="section-option-info">
@@ -776,34 +773,34 @@ updateWatermarkAvailability() {
                                         <div class="expiration-duration">
                                             <div class="expiration-unit">
                                                 <span class="expiration-unit-label">Days</span>
-                                                <div class="expiration-control">
-                                                    <button type="button" class="duration-btn" data-unit="days" data-delta="-1">−</button>
-                                                    <input type="number" id="durationDays" class="duration-input" value="0" min="0" max="7" readonly>
-                                                    <button type="button" class="duration-btn" data-unit="days" data-delta="1">+</button>
+                                                <div class="stepper">
+                                                    <button type="button" class="step-btn" data-unit="days" data-delta="-1">−</button>
+                                                    <input type="number" id="durationDays" class="step-input" value="0" min="0" max="7" readonly>
+                                                    <button type="button" class="step-btn" data-unit="days" data-delta="1">+</button>
                                                 </div>
                                             </div>
                                             <div class="expiration-unit">
                                                 <span class="expiration-unit-label">Hours</span>
-                                                <div class="expiration-control">
-                                                    <button type="button" class="duration-btn" data-unit="hours" data-delta="-1">−</button>
-                                                    <input type="number" id="durationHours" class="duration-input" value="0" min="0" max="23" readonly>
-                                                    <button type="button" class="duration-btn" data-unit="hours" data-delta="1">+</button>
+                                                <div class="stepper">
+                                                    <button type="button" class="step-btn" data-unit="hours" data-delta="-1">−</button>
+                                                    <input type="number" id="durationHours" class="step-input" value="0" min="0" max="23" readonly>
+                                                    <button type="button" class="step-btn" data-unit="hours" data-delta="1">+</button>
                                                 </div>
                                             </div>
                                             <div class="expiration-unit">
                                                 <span class="expiration-unit-label">Minutes</span>
-                                                <div class="expiration-control">
-                                                    <button type="button" class="duration-btn" data-unit="minutes" data-delta="-1">−</button>
-                                                    <input type="number" id="durationMinutes" class="duration-input" value="0" min="0" max="59" readonly>
-                                                    <button type="button" class="duration-btn" data-unit="minutes" data-delta="1">+</button>
+                                                <div class="stepper">
+                                                    <button type="button" class="step-btn" data-unit="minutes" data-delta="-1">−</button>
+                                                    <input type="number" id="durationMinutes" class="step-input" value="0" min="0" max="59" readonly>
+                                                    <button type="button" class="step-btn" data-unit="minutes" data-delta="1">+</button>
                                                 </div>
                                             </div>
                                             <div class="expiration-unit">
                                                 <span class="expiration-unit-label">Seconds</span>
-                                                <div class="expiration-control">
-                                                    <button type="button" class="duration-btn" data-unit="seconds" data-delta="-1">−</button>
-                                                    <input type="number" id="durationSeconds" class="duration-input" value="0" min="0" max="59" readonly>
-                                                    <button type="button" class="duration-btn" data-unit="seconds" data-delta="1">+</button>
+                                                <div class="stepper">
+                                                    <button type="button" class="step-btn" data-unit="seconds" data-delta="-1">−</button>
+                                                    <input type="number" id="durationSeconds" class="step-input" value="0" min="0" max="59" readonly>
+                                                    <button type="button" class="step-btn" data-unit="seconds" data-delta="1">+</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -919,8 +916,8 @@ updateWatermarkAvailability() {
             let contentTypeLabel = '—';
             let contentTypeIcon  = 'fa-minus';
 
-            if (hasText && hasPhotos) { contentTypeLabel = 'Text + Photo'; contentTypeIcon = 'fa-photo-video'; }
-            else if (hasText)         { contentTypeLabel = 'Text';         contentTypeIcon = 'fa-file-alt';    }
+            if (hasText && hasPhotos) { contentTypeLabel = 'Photo + Note'; contentTypeIcon = 'fa-photo-video'; }
+            else if (hasText)         { contentTypeLabel = 'Note';         contentTypeIcon = 'fa-file-alt';    }
             else if (hasPhotos)       { contentTypeLabel = 'Photo';        contentTypeIcon = 'fa-image';       }
 
             if (photoCount > 1) {
@@ -1176,184 +1173,164 @@ updateWatermarkAvailability() {
     }
 
     // ========== HANDLE CREATE / UPDATE LINK ==========
-async handleCreateLink(e) {
-    e.preventDefault();
+    async handleCreateLink(e) {
+        e.preventDefault();
 
-    const title              = document.getElementById('linkTitle')?.value.trim();
-    const textContent        = document.getElementById('linkContent')?.value;
-    const passwordProtection = document.getElementById('passwordProtectionToggle')?.checked || false;
-    let   password           = document.getElementById('linkPassword')?.value || '';
-    const viewOnce           = document.getElementById('viewOnceToggle')?.checked || false;
+        const title             = document.getElementById('linkTitle')?.value.trim();
+        const textContent       = document.getElementById('linkContent')?.value;
+        const passwordProtection = document.getElementById('passwordProtectionToggle')?.checked || false;
+        let password            = document.getElementById('linkPassword')?.value || '';
+        
+        // ===== EPHEMERAL ACCESS (combined) =====
+        const ephemeralEnabled = document.getElementById('ephemeralToggle')?.checked || false;
+        let viewOnce = false;
+        let viewOnceSeconds = 3;
+        let maxUniqueViewers = null;
 
-    let viewOnceSeconds = 3;
-    if (viewOnce) {
-        const slider = document.getElementById('viewOnceSecondsSlider');
-        viewOnceSeconds = slider ? parseInt(slider.value, 10) : 3;
-    }
-
-    const watermarkEnabled = (document.getElementById('watermarkToggle')?.checked || false)
-                          && this.selectedPhotoIds.size > 0;
-    const watermarkText    = watermarkEnabled
-        ? (document.getElementById('watermarkText')?.value.trim() || 'Confidential')
-        : null;
-
-    const maxViewersEnabled = document.getElementById('maxViewersToggle')?.checked || false;
-    let maxUniqueViewers = null;
-    if (maxViewersEnabled) {
-        const raw = parseInt(document.getElementById('maxViewersInput')?.value, 10);
-        if (!raw || raw < 1 || raw > 1000) {
-            this.showError('Viewer limit must be between 1 and 1000');
-            return;
-        }
-        maxUniqueViewers = raw;
-    }
-
-    const linkStatus = 'active';
-
-    // ===== EXPIRATION =====
-    // Toggle OFF → default 7 days
-    // Toggle ON  → use the duration picker (0 → still 7 days default)
-    const expirationEnabled = document.getElementById('expirationToggle')?.checked || false;
-    const nowTime           = Date.now();
-    const durationTotal     = expirationEnabled ? this.getDurationTotal() : 0;
-
-    if (expirationEnabled && durationTotal > 7 * 86400) {
-        this.showError('Duration cannot exceed 7 days');
-        return;
-    }
-
-    let expiration;
-    if (this.editMode && this.currentEditLinkId && durationTotal === 0) {
-        // Editing & no custom duration → preserve the existing expiration
-        const existing = this.secureLinks[this.currentEditLinkId];
-        expiration = existing?.expiration
-            || this._toLocalDatetimeString(new Date(nowTime + 7 * 86400 * 1000));
-    } else {
-        // Fresh link (or edit with a custom duration) → 7 days default fallback
-        const effectiveTotal = durationTotal > 0 ? durationTotal : 7 * 86400;
-        expiration = this._toLocalDatetimeString(
-            new Date(nowTime + effectiveTotal * 1000)
-        );
-    }
-
-    if (!title || title.length < 3) {
-        this.showError('Title must be at least 3 characters');
-        return;
-    }
-    if (title.length > 24) {
-        this.showError('Title is too long (max 24 characters)');
-        return;
-    }
-    if (textContent && textContent.length > 50000) {
-        this.showError('Text is too long. Maximum 50000 characters.');
-        return;
-    }
-
-    // ===== REQUIRED: at least text OR photos =====
-    const hasText   = !!(textContent && textContent.trim().length > 0);
-    const hasPhotos = this.selectedPhotoIds.size > 0;
-
-    if (!hasText && !hasPhotos) {
-        this.showError('Please add text content or at least one photo before creating a link.');
-        // Auto-open the Content section so the user can fix it right away
-        this.showShareSection('content');
-        return;
-    }
-
-    let finalPassword = null;
-    let hasPassword   = false;
-
-    if (passwordProtection) {
-        const isEdit   = this.editMode && this.currentEditLinkId;
-        const existing = isEdit ? this.secureLinks[this.currentEditLinkId] : null;
-
-        if (isEdit && existing && existing.hasPassword && (!password || password.length === 0)) {
-            finalPassword = existing.password;
-            hasPassword   = true;
-        } else {
-            if (!password || password.length < 4) {
-                this.showError('Password must be at least 4 characters');
+        if (ephemeralEnabled) {
+            const raw = parseInt(document.getElementById('maxViewersInput')?.value, 10);
+            if (!raw || raw < 1 || raw > 1000) {
+                this.showError('Max unique viewers must be between 1 and 1000');
                 return;
             }
-            finalPassword = password;
-            hasPassword   = true;
+            maxUniqueViewers = raw;
+
+            viewOnce = document.getElementById('viewOnceToggle')?.checked || false;
+            if (viewOnce) {
+                const slider = document.getElementById('viewOnceSecondsSlider');
+                viewOnceSeconds = slider ? parseInt(slider.value, 10) : 3;
+            }
         }
-    }
 
-    // ===== GOOGLE DRIVE TOKEN =====
-    // Must be acquired BEFORE any await — the OAuth popup requires the
-    // browser's user-activation flag, which expires once we yield.
-    //
-    // Only trigger if at least one selected photo is NOT already on Drive
-    // (i.e. a fresh upload, not just editing metadata of an existing link).
-    const hasNewPhotosToUpload = hasPhotos && Array.from(this.selectedPhotoIds).some(id => {
-        const p = this.availablePhotos.find(ap => ap.id === id);
-        return p && !p.driveFileId;
-    });
 
-    if (hasNewPhotosToUpload) {
-        try {
-            await this.ensureDriveToken();
-        } catch (err) {
-            this.showError(
-                'Google Drive authorization is required to upload photos: ' + err.message
-            );
+        const watermarkEnabled = (document.getElementById('watermarkToggle')?.checked || false) && this.selectedPhotoIds.size > 0;
+        const watermarkText    = watermarkEnabled
+            ? (document.getElementById('watermarkText')?.value.trim() || 'Confidential')
+            : null;
+
+        const linkStatus = 'active';
+
+        // ===== EXPIRATION =====
+// Toggle OFF → default 7 days
+// Toggle ON  → use the duration picker (0 → still 7 days default)
+const expirationEnabled = document.getElementById('expirationToggle')?.checked || false;
+const nowTime           = Date.now();
+const durationTotal     = expirationEnabled ? this.getDurationTotal() : 0;
+
+if (expirationEnabled && durationTotal > 7 * 86400) {
+    this.showError('Duration cannot exceed 7 days');
+    return;
+}
+
+let expiration;
+if (this.editMode && this.currentEditLinkId && durationTotal === 0) {
+    // Editing & no custom duration → preserve the existing expiration
+    const existing = this.secureLinks[this.currentEditLinkId];
+    expiration = existing?.expiration
+        || this._toLocalDatetimeString(new Date(nowTime + 7 * 86400 * 1000));
+} else {
+    // Fresh link (or edit with a custom duration) → 7 days default fallback
+    const effectiveTotal = durationTotal > 0 ? durationTotal : 7 * 86400;
+    expiration = this._toLocalDatetimeString(
+        new Date(nowTime + effectiveTotal * 1000)
+    );
+}
+
+        if (!title || title.length < 3) {
+            this.showError('Title must be at least 3 characters');
             return;
         }
-    }
-
-    const submitBtn = document.getElementById('createLinkSubmitBtn');
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-hourglass-start"></i> Processing...';
-
-    try {
-        const photoIds = Array.from(this.selectedPhotoIds);
-
-        const progress = (done, total) => {
-            if (submitBtn) {
-                submitBtn.innerHTML = `<i class="fas fa-hourglass-start"></i> Processing photo ${done}/${total}...`;
-            }
-        };
-
-        if (this.editMode && this.currentEditLinkId) {
-            // Update path
-            await this.updateShareLink(
-                this.currentEditLinkId, title, textContent, photoIds,
-                finalPassword, hasPassword, expiration, viewOnce,
-                viewOnceSeconds, linkStatus, watermarkText,
-                maxUniqueViewers,
-                { onProgress: progress }
-            );
-            this.hideResultSection();
-            this.showSuccess('Share link updated successfully!');
-            this.renderLinksList();
-            this.cancelEdit();
-        } else {
-            // Create path
-            const result = await this.createShareLink(
-                title, textContent, photoIds, finalPassword, hasPassword,
-                expiration, viewOnce, viewOnceSeconds, linkStatus, watermarkText,
-                maxUniqueViewers,
-                { onProgress: progress }
-            );
-            this.hideResultSection();
-            this.showResultSection(
-                result.linkData, result.secureUrl, 'mixed', result.linkData.photoCount
-            );
-            this.showSuccess('Share link created successfully!');
-            this.clearForm();
-            this.renderLinksList();
+        if (title.length > 24) {
+            this.showError('Title is too long (max 24 characters)');
+            return;
         }
-    } catch (error) {
-        console.error('Link operation error:', error);
-        this.showError(error.message || 'Operation failed');
-    } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = this.editMode
-            ? '<i class="fas fa-save"></i> Update Link'
-            : '<i class="fas fa-link"></i> Create Share Link';
+                if (textContent && textContent.length > 50000) {
+            this.showError('Text is too long. Maximum 50000 characters.');
+            return;
+        }
+
+        // ===== REQUIRED: at least text OR photos =====
+        const hasText   = !!(textContent && textContent.trim().length > 0);
+        const hasPhotos = this.selectedPhotoIds.size > 0;
+
+        if (!hasText && !hasPhotos) {
+            this.showError('Please add a note or at least one photo before creating a link.');
+            // Auto-open the Content section so the user can fix it right away
+            this.showShareSection('content');
+            return;
+        }
+
+        let finalPassword = null;
+        let hasPassword   = false;
+
+        if (passwordProtection) {
+            const isEdit = this.editMode && this.currentEditLinkId;
+            const existing = isEdit ? this.secureLinks[this.currentEditLinkId] : null;
+
+            if (isEdit && existing && existing.hasPassword && (!password || password.length === 0)) {
+                finalPassword = existing.password;
+                hasPassword   = true;
+            } else {
+                if (!password || password.length < 4) {
+                    this.showError('Password must be at least 4 characters');
+                    return;
+                }
+                finalPassword = password;
+                hasPassword   = true;
+            }
+        }
+
+        const submitBtn = document.getElementById('createLinkSubmitBtn');
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-hourglass-start"></i> Processing...';
+
+        try {
+            const photoIds = Array.from(this.selectedPhotoIds);
+
+            const progress = (done, total) => {
+                if (submitBtn) {
+                    submitBtn.innerHTML = `<i class="fas fa-hourglass-start"></i> Processing photo ${done}/${total}...`;
+                }
+            };
+
+            if (this.editMode && this.currentEditLinkId) {
+                // Update path
+                await this.updateShareLink(
+                    this.currentEditLinkId, title, textContent, photoIds,
+                    finalPassword, hasPassword, expiration, viewOnce,
+                    viewOnceSeconds, linkStatus, watermarkText,
+                    maxUniqueViewers,               // <-- NEW
+                    { onProgress: progress }
+                );
+                this.hideResultSection();
+                this.showSuccess('Share link updated successfully!');
+                this.renderLinksList();
+                this.cancelEdit();
+            } else {
+                // Create path
+                const result = await this.createShareLink(
+                    title, textContent, photoIds, finalPassword, hasPassword,
+                    expiration, viewOnce, viewOnceSeconds, linkStatus, watermarkText,
+                    maxUniqueViewers,               // <-- NEW
+                    { onProgress: progress }
+                );
+                this.hideResultSection();
+                this.showResultSection(result.linkData, result.secureUrl, 'mixed', result.linkData.photoCount);
+                this.showSuccess('Share link created successfully!');
+                this.clearForm();
+                this.renderLinksList();
+            }
+        } catch (error) {
+            console.error('Link operation error:', error);
+            this.showError(error.message || 'Operation failed');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = this.editMode
+                ? '<i class="fas fa-save"></i> Update Link'
+                : '<i class="fas fa-link"></i> Create Share Link';
+        }
     }
-}
+
     clearForm() {
         const titleEl = document.getElementById('linkTitle');
         const contentEl = document.getElementById('linkContent');
@@ -1362,12 +1339,13 @@ async handleCreateLink(e) {
         if (contentEl) contentEl.value = '';
         if (pwEl) pwEl.value = '';
 
-        const maxViewersToggle = document.getElementById('maxViewersToggle');
-        const maxViewersContainer = document.getElementById('maxViewersContainer');
+        const ephemeralToggle    = document.getElementById('ephemeralToggle');
+        const ephemeralContainer = document.getElementById('ephemeralContainer');
+        if (ephemeralToggle)    ephemeralToggle.checked = false;
+        if (ephemeralContainer) ephemeralContainer.style.display = 'none';
+
         const maxViewersInput = document.getElementById('maxViewersInput');
-        if (maxViewersToggle) maxViewersToggle.checked = false;
-        if (maxViewersContainer) maxViewersContainer.style.display = 'none';
-        if (maxViewersInput) maxViewersInput.value = '10';
+        if (maxViewersInput) maxViewersInput.value = '1';
 
         const wmToggle = document.getElementById('watermarkToggle');
         const wmContainer = document.getElementById('watermarkTextContainer');
@@ -1391,18 +1369,18 @@ async handleCreateLink(e) {
             this.togglePasswordField(false);
         }
 
-        const viewOnceToggle = document.getElementById('viewOnceToggle');
-        if (viewOnceToggle) {
-            viewOnceToggle.checked = false;
-            const secondsContainer = document.getElementById('viewOnceSecondsContainer');
-            if (secondsContainer) secondsContainer.style.display = 'none';
+        const viewOnceToggle    = document.getElementById('viewOnceToggle');
+        const secondsSlider     = document.getElementById('viewOnceSecondsSlider');
+        if (viewOnceToggle)    viewOnceToggle.checked = false;
+        if (secondsSlider) {
+            secondsSlider.value = '3';
+            secondsSlider.disabled = true;  // disabled since toggle is off
         }
-        const secondsSlider = document.getElementById('viewOnceSecondsSlider');
-        if (secondsSlider) secondsSlider.value = '3';
 
         this.selectedPhotoIds.clear();
         this.availablePhotos = [];
         this.updatePhotoUI();
+        this.updateEphemeralSummary();
     }
 
 async updateShareLink(linkId, title, textContent, photoIds, password, hasPassword,
@@ -1516,36 +1494,37 @@ async editLink(linkId) {
             }
         }
 
+        // ===== EPHEMERAL ACCESS (combined) =====
+        const ephemeralToggle    = document.getElementById('ephemeralToggle');
+        const ephemeralContainer = document.getElementById('ephemeralContainer');
+        const maxViewersInput    = document.getElementById('maxViewersInput');
         const viewOnceToggle = document.getElementById('viewOnceToggle');
-        const secondsContainer = document.getElementById('viewOnceSecondsContainer');
-        const secondsSlider = document.getElementById('viewOnceSecondsSlider');
-        const secondsDisplay = document.getElementById('secondsValueDisplay');
+        if (viewOnceSlider && viewOnceToggle) {
+            viewOnceSlider.disabled = !viewOnceToggle.checked;
+        }
+            const secondsSlider      = document.getElementById('viewOnceSecondsSlider');
+        const secondsDisplay     = document.getElementById('secondsValueDisplay');
+
+        // A link is "ephemeral" if either limit was set
+        const isEphemeral = !!(link.viewOnce || link.maxUniqueViewers);
+
+        if (ephemeralToggle) {
+            ephemeralToggle.checked = isEphemeral;
+            if (ephemeralContainer) ephemeralContainer.style.display = isEphemeral ? 'block' : 'none';
+        }
+        if (maxViewersInput) {
+            maxViewersInput.value = link.maxUniqueViewers || 1;
+        }
         if (viewOnceToggle) {
             viewOnceToggle.checked = link.viewOnce || false;
-            if (secondsContainer) secondsContainer.style.display = link.viewOnce ? 'block' : 'none';
-            if (secondsSlider) {
-                const sec = link.viewOnceSeconds || 3;
-                secondsSlider.value = sec;
-                if (secondsDisplay) secondsDisplay.textContent = sec;
-            }
+        }
+        if (secondsSlider) {
+            const sec = link.viewOnceSeconds || 3;
+            secondsSlider.value = sec;
+            if (secondsDisplay) secondsDisplay.textContent = sec;
         }
 
-        const maxViewersToggle = document.getElementById('maxViewersToggle');
-        const maxViewersContainer = document.getElementById('maxViewersContainer');
-        const maxViewersInput = document.getElementById('maxViewersInput');
-        if (maxViewersToggle && maxViewersContainer && maxViewersInput) {
-            const hasLimit = !!link.maxUniqueViewers;
-            maxViewersToggle.checked = hasLimit;
-            maxViewersContainer.style.display = hasLimit ? 'block' : 'none';
-            maxViewersInput.value = hasLimit ? link.maxUniqueViewers : 10;
-        }
-
-        // Enforce mutual exclusivity for legacy data that may have both set
-        if (link.viewOnce && link.maxUniqueViewers && maxViewersToggle) {
-            maxViewersToggle.checked = false;
-            if (maxViewersContainer) maxViewersContainer.style.display = 'none';
-            if (maxViewersInput) maxViewersInput.value = 10;
-        }
+        
 
         const watermarkToggle = document.getElementById('watermarkToggle');
         const watermarkTextInput = document.getElementById('watermarkText');
@@ -1603,18 +1582,14 @@ async editLink(linkId) {
 
         if (link.photos && link.photos.length) {
             this.availablePhotos = link.photos.map(p => ({
-                id:                  p.id,
-                name:                p.name || 'Untitled',
-                url:                 p.url || p.dataUrl,
-                dataUrl:             p.dataUrl || p.url,
-                size:                p.size || 0,
-                date:                p.date || new Date().toISOString(),
-                description:         p.description || '',
-                source:              p.source || 'library',
-                // NEW — preserve Drive identity so we don't re-upload on save
-                driveFileId:         p.driveFileId || null,
-                driveWebViewLink:    p.driveWebViewLink || null,
-                driveWebContentLink: p.driveWebContentLink || null
+                id: p.id,
+                name: p.name || 'Untitled',
+                url: p.url || p.dataUrl,
+                dataUrl: p.dataUrl || p.url,
+                size: p.size || 0,
+                date: p.date || new Date().toISOString(),
+                description: p.description || '',
+                source: p.source || 'library'   // ← NEW
             }));
             for (const p of this.availablePhotos) this.selectedPhotoIds.add(p.id);
         }
@@ -1622,6 +1597,7 @@ async editLink(linkId) {
         setTimeout(() => this.updatePhotoUI(), 50);
         // Auto-expand Content and Photos sections so the user sees what they're editing
         this.showShareSection('content');
+        this.updateEphemeralSummary();
     }
 
     renderPhotoSelectionGrid() {
@@ -1927,7 +1903,7 @@ async editLink(linkId) {
 
         // ===== EXPIRATION — DURATION PICKER (collapsible clock-style) =====
         // +/- buttons on each unit (days / hours / minutes / seconds)
-        document.querySelectorAll('.duration-btn').forEach(btn => {
+        document.querySelectorAll('.step-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const unit  = btn.getAttribute('data-unit');
                 const delta = parseInt(btn.getAttribute('data-delta'), 10);
@@ -1935,29 +1911,6 @@ async editLink(linkId) {
             });
         });
 
-        // ===== VIEW ONCE =====
-        document.getElementById('viewOnceToggle')?.addEventListener('change', (e) => {
-            const container = document.getElementById('viewOnceSecondsContainer');
-            if (container) container.style.display = e.target.checked ? 'block' : 'none';
-
-            // Mutually exclusive with "Limit Unique Viewers"
-            if (e.target.checked) {
-                const maxViewersToggle    = document.getElementById('maxViewersToggle');
-                const maxViewersContainer = document.getElementById('maxViewersContainer');
-                if (maxViewersToggle?.checked) {
-                    maxViewersToggle.checked = false;
-                    if (maxViewersContainer) maxViewersContainer.style.display = 'none';
-                }
-            }
-        });
-
-        const secondsSlider = document.getElementById('viewOnceSecondsSlider');
-        if (secondsSlider) {
-            secondsSlider.addEventListener('input', () => {
-                const display = document.getElementById('secondsValueDisplay');
-                if (display) display.textContent = secondsSlider.value;
-            });
-        }
 
         // ===== WATERMARK =====
         const watermarkToggle    = document.getElementById('watermarkToggle');
@@ -1969,34 +1922,75 @@ async editLink(linkId) {
         }
 
         // ===== EXPIRATION (custom toggle) =====
-const expirationToggle    = document.getElementById('expirationToggle');
-const expirationContainer = document.getElementById('expirationContainer');
-if (expirationToggle && expirationContainer) {
-    expirationToggle.addEventListener('change', (e) => {
-        expirationContainer.style.display = e.target.checked ? 'block' : 'none';
-        this.updateDurationPreview();
-    });
-}
-
-        // ===== LIMIT UNIQUE VIEWERS =====
-        const maxViewersToggle    = document.getElementById('maxViewersToggle');
-        const maxViewersContainer = document.getElementById('maxViewersContainer');
-        if (maxViewersToggle && maxViewersContainer) {
-            maxViewersToggle.addEventListener('change', (e) => {
-                maxViewersContainer.style.display = e.target.checked ? 'block' : 'none';
-
-                // Mutually exclusive with "View Once"
-                if (e.target.checked) {
-                    const viewOnceToggle    = document.getElementById('viewOnceToggle');
-                    const viewOnceContainer = document.getElementById('viewOnceSecondsContainer');
-                    if (viewOnceToggle?.checked) {
-                        viewOnceToggle.checked = false;
-                        if (viewOnceContainer) viewOnceContainer.style.display = 'none';
-                    }
-                }
+        const expirationToggle    = document.getElementById('expirationToggle');
+        const expirationContainer = document.getElementById('expirationContainer');
+        if (expirationToggle && expirationContainer) {
+            expirationToggle.addEventListener('change', (e) => {
+                expirationContainer.style.display = e.target.checked ? 'block' : 'none';
+                this.updateDurationPreview();
             });
         }
 
+        // ===== EPHEMERAL ACCESS (combined) =====
+        const ephemeralToggle    = document.getElementById('ephemeralToggle');
+        const ephemeralContainer = document.getElementById('ephemeralContainer');
+        if (ephemeralToggle && ephemeralContainer) {
+            ephemeralToggle.addEventListener('change', (e) => {
+                ephemeralContainer.style.display = e.target.checked ? 'block' : 'none';
+            });
+        }
+
+        const secondsSlider = document.getElementById('viewOnceSecondsSlider');
+        if (secondsSlider) {
+            secondsSlider.addEventListener('input', () => {
+                const display = document.getElementById('secondsValueDisplay');
+                if (display) display.textContent = secondsSlider.value;
+            });
+        }
+
+        // ===== VIEW ONCE SLIDER ENABLE/DISABLE =====
+        const viewOnceToggle = document.getElementById('viewOnceToggle');
+        const viewOnceSlider = document.getElementById('viewOnceSecondsSlider');
+
+        if (viewOnceToggle && viewOnceSlider) {
+            // Sync initial state
+            viewOnceSlider.disabled = !viewOnceToggle.checked;
+            
+            viewOnceToggle.addEventListener('change', () => {
+                viewOnceSlider.disabled = !viewOnceToggle.checked;
+            });
+        }
+
+        // Ephemeral Access — stepper for Max Viewers
+        const maxViewersInput = document.getElementById('maxViewersInput');
+        const decrBtn         = document.getElementById('maxViewersDecrement');
+        const incrBtn         = document.getElementById('maxViewersIncrement');
+
+        if (maxViewersInput && decrBtn && incrBtn) {
+            const clamp = v => Math.min(1000, Math.max(1, v || 1));
+
+            decrBtn.addEventListener('click', () => {
+                maxViewersInput.value = clamp(parseInt(maxViewersInput.value, 10) - 1);
+                this.updateEphemeralSummary();
+            });
+            incrBtn.addEventListener('click', () => {
+                maxViewersInput.value = clamp(parseInt(maxViewersInput.value, 10) + 1);
+                this.updateEphemeralSummary();
+            });
+            maxViewersInput.addEventListener('input', () => this.updateEphemeralSummary());
+            maxViewersInput.addEventListener('blur', () => {
+                maxViewersInput.value = clamp(parseInt(maxViewersInput.value, 10));
+                this.updateEphemeralSummary();
+            });
+        }
+
+        // Keep the summary pill in sync with any ephemeral control
+        ['ephemeralToggle', 'viewOnceToggle', 'viewOnceSecondsSlider'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', () => this.updateEphemeralSummary());
+        });
+        document.getElementById('viewOnceSecondsSlider')
+            ?.addEventListener('input', () => this.updateEphemeralSummary());
+            
         // ===== COLLAPSIBLE SECTIONS (Content + Duration) =====
         // Wires the chevron toggles on both the Content and Duration pickers.
         this.setupCollapsibleSections();
@@ -2080,50 +2074,32 @@ if (expirationToggle && expirationContainer) {
      * Every entry carries `url` AND `dataUrl` (both = base64 data URI).
      * URLs that are already base64 are passed through without re-encoding.
      */
-async buildPhotosForStorage(photoIds, onProgress) {
-    const photos = [];
-    const total = photoIds.length;
+    async buildPhotosForStorage(photoIds, onProgress) {
+        const photos = [];
+        const total = photoIds.length;
 
-    for (let i = 0; i < total; i++) {
-        const photo = this.availablePhotos.find(p => p.id === photoIds[i]);
-        if (!photo) continue;
+        for (let i = 0; i < total; i++) {
+            const photo = this.availablePhotos.find(p => p.id === photoIds[i]);
+            if (!photo) continue;
 
-        if (onProgress) onProgress(i + 1, total);
+            if (onProgress) onProgress(i + 1, total);
 
-        // Already uploaded (editing an existing link) → keep as-is
-        if (photo.driveFileId) {
+            const sourceUrl = photo.dataUrl || photo.url;
+            const dataUrl = await this.photoUrlToDataUrl(sourceUrl);
+
             photos.push({
-                id:                  photo.id,
-                name:                photo.name,
-                url:                 photo.url,
-                driveFileId:         photo.driveFileId,
-                driveWebViewLink:    photo.driveWebViewLink || null,
-                driveWebContentLink: photo.driveWebContentLink || null,
-                size:                photo.size,
-                date:                photo.date,
-                description:         photo.description || '',
-                source:              photo.source || 'library'
+                id: photo.id,
+                name: photo.name,
+                url: dataUrl,        // base64 data URI
+                dataUrl: dataUrl,    // explicit field
+                size: photo.size,
+                date: photo.date,
+                description: photo.description || '',
+                source: photo.source || 'library'   // ← NEW: 'upload' | 'library'
             });
-            continue;
         }
-
-        // New photo → upload to Drive
-        const uploaded = await this.uploadPhotoToDrive(photo);
-        photos.push({
-            id:                  photo.id,
-            name:                uploaded.name,
-            url:                 uploaded.url,
-            driveFileId:         uploaded.driveFileId,
-            driveWebViewLink:    uploaded.driveWebViewLink,
-            driveWebContentLink: uploaded.driveWebContentLink,
-            size:                uploaded.size,
-            date:                photo.date,
-            description:         photo.description || '',
-            source:              photo.source || 'library'
-        });
+        return photos;
     }
-    return photos;
-}
 
     // Format a Date as the LOCAL "YYYY-MM-DDTHH:mm" string
     // that <input type="datetime-local"> actually expects.
@@ -2370,168 +2346,27 @@ updateDurationPreview() {
     }
 
 
+updateEphemeralSummary() {
+    const summaryEl = document.getElementById('ephemeralSummaryText');
+    if (!summaryEl) return;
 
-    initDriveTokenClient() {
-    if (this.driveTokenClient) return true;
-    if (!window.google?.accounts?.oauth2) return false;
-
-    this.driveTokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: DRIVE_SCOPE,
-        callback: () => {} // replaced per-request
-    });
-    return true;
-}
-
-/**
- * Return a valid Drive access token, prompting for consent on first use.
- * MUST be called from a user-gesture chain (click/submit) so the popup is allowed.
- */
-async ensureDriveToken() {
-    // Cached & still valid (with 60s safety margin)
-    if (this.driveAccessToken && Date.now() < this.driveTokenExpiry - 60000) {
-        return this.driveAccessToken;
+    // Toggle OFF → show the default helper text
+    const ephemeralToggle = document.getElementById('ephemeralToggle');
+    if (!ephemeralToggle || !ephemeralToggle.checked) {
+        summaryEl.textContent = 'Limit who can open the link and how briefly';
+        return;
     }
 
-    // Wait for GSIS to finish loading if needed
-    if (!this.initDriveTokenClient()) {
-        await new Promise((resolve, reject) => {
-            let tries = 0;
-            const tick = () => {
-                if (this.initDriveTokenClient()) return resolve();
-                if (++tries > 50) return reject(new Error('Google Identity Services failed to load'));
-                setTimeout(tick, 100);
-            };
-            tick();
-        });
-    }
+    const maxViewers = parseInt(document.getElementById('maxViewersInput')?.value, 10) || 1;
+    const viewOnce   = document.getElementById('viewOnceToggle')?.checked || false;
+    const seconds    = parseInt(document.getElementById('viewOnceSecondsSlider')?.value, 10) || 3;
 
-    return new Promise((resolve, reject) => {
-        this.driveTokenClient.callback = (resp) => {
-            if (resp.error) return reject(new Error(resp.error));
-            this.driveAccessToken = resp.access_token;
-            this.driveTokenExpiry = Date.now() + (resp.expires_in || 3600) * 1000;
-            resolve(resp.access_token);
-        };
-        // Empty prompt = silent if user already consented, otherwise shows consent screen
-        this.driveTokenClient.requestAccessToken({ prompt: '' });
-    });
-}
+    const peopleText = maxViewers === 1 ? '1 person' : `${maxViewers} people`;
+    const viewText   = viewOnce
+        ? `each views once for ${seconds}s`
+        : 'unlimited views';
 
-
-async ensureDriveFolder(token) {
-    if (this.driveFolderId) return this.driveFolderId;
-
-    const q = encodeURIComponent(
-        `name='${DRIVE_FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
-    );
-    const searchResp = await fetch(
-        `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`,
-        { headers: { Authorization: `Bearer ${token}` } }
-    );
-    const searchData = await searchResp.json();
-    if (searchData.files?.length) {
-        this.driveFolderId = searchData.files[0].id;
-        return this.driveFolderId;
-    }
-
-    const createResp = await fetch('https://www.googleapis.com/drive/v3/files', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            name: DRIVE_FOLDER,
-            mimeType: 'application/vnd.google-apps.folder'
-        })
-    });
-    const folder = await createResp.json();
-    this.driveFolderId = folder.id;
-    return this.driveFolderId;
-}
-
-async uploadPhotoToDrive(photo) {
-    const token = await this.ensureDriveToken();
-    const folderId = await this.ensureDriveFolder(token);
-
-    // Convert the locally-compressed base64 data URL into a Blob
-    const srcUrl = photo.dataUrl || photo.url;
-    const blob = await fetch(srcUrl).then(r => r.blob());
-    const mimeType = blob.type || 'image/jpeg';
-    const filename = photo.name || `photo_${Date.now()}.jpg`;
-
-    // Multipart upload (metadata + binary in one request)
-    const boundary = '-------xdrive_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-    const metadata = JSON.stringify({
-        name: filename,
-        mimeType,
-        parents: [folderId]
-    });
-
-    const body = new Blob([
-        `--${boundary}\r\n`,
-        `Content-Type: application/json; charset=UTF-8\r\n\r\n`,
-        metadata,
-        `\r\n--${boundary}\r\n`,
-        `Content-Type: ${mimeType}\r\n\r\n`,
-        blob,
-        `\r\n--${boundary}--`
-    ], { type: `multipart/related; boundary=${boundary}` });
-
-    const uploadResp = await fetch(
-        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,webContentLink',
-        { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body }
-    );
-    if (!uploadResp.ok) {
-        throw new Error(`Drive upload failed (${uploadResp.status}): ${await uploadResp.text()}`);
-    }
-    const fileMeta = await uploadResp.json();
-    const fileId = fileMeta.id;
-
-    // Make the file publicly readable so the viewer's <img src> works without a token
-    const permResp = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${fileId}/permissions`,
-        {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ role: 'reader', type: 'anyone' })
-        }
-    );
-    if (!permResp.ok) {
-        console.warn('[Drive] Could not make file public:', await permResp.text());
-        // Not fatal — file exists but viewer will fail; surface the error so the user knows
-        throw new Error('Could not make the Drive file public.');
-    }
-
-    return {
-        driveFileId:         fileId,
-        driveWebViewLink:    fileMeta.webViewLink || null,
-        driveWebContentLink: fileMeta.webContentLink || null,
-        // Direct image URL for <img> embedding — no redirects, CDN-backed
-        url:  `https://lh3.googleusercontent.com/d/${fileId}`,
-        name: filename,
-        mimeType,
-        size: blob.size
-    };
-}
-
-async deleteDriveFile(fileId) {
-    // Don't pop a consent screen for housekeeping — only delete if we have a live token
-    if (!this.driveAccessToken || Date.now() > this.driveTokenExpiry) {
-        console.warn('[Drive] No valid token — skipping Drive delete for', fileId);
-        return false;
-    }
-    try {
-        const resp = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${fileId}`,
-            { method: 'DELETE', headers: { Authorization: `Bearer ${this.driveAccessToken}` } }
-        );
-        return resp.ok;
-    } catch (err) {
-        console.warn('[Drive] Delete failed for', fileId, err);
-        return false;
-    }
+    summaryEl.textContent = `${peopleText} · ${viewText}`;
 }
 }
 
