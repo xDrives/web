@@ -692,9 +692,7 @@ updateWatermarkAvailability() {
                                         <div class="section-single-row">
                                             <!-- ===== 1. View Once ===== -->
                                             <div class="section-row-group">
-                                                <div class="ephemeral-control-label">
-                                                    <i class="fas fa-eye-slash"></i>&nbsp;View Once
-                                                </div>
+                                                <div class="ephemeral-control-label">View Once</div>
                                                 <div class="view-once-checkbox">
                                                     <input type="checkbox" id="viewOnceToggle" class="view-once-checkbox-input">
                                                     <div class="ephemeral-duration-inline">
@@ -713,9 +711,7 @@ updateWatermarkAvailability() {
                                             <div class="horizontal-divider"></div>
                                             <!-- ===== 2. Max Unique Viewers (stepper) ===== -->
                                             <div class="section-row-group">
-                                                <div class="ephemeral-control-label">
-                                                    <i class="fas fa-users"></i>&nbsp;Max Unique Viewers
-                                                </div>
+                                                <div class="ephemeral-control-label">Max Unique Viewers</div>
                                                 <div class="stepper">
                                                     <button type="button" class="step-btn" id="maxViewersDecrement" aria-label="Decrease">
                                                         <i class="fas fa-minus"></i>
@@ -805,7 +801,6 @@ updateWatermarkAvailability() {
                                             </div>
                                         </div>
                                         <div id="durationResult" class="expiration-result">
-                                            <i class="fas fa-hourglass-half"></i>
                                             <span>Expires:</span>
                                             <strong id="durationResultValue"></strong>
                                             <span id="durationResultDuration">(7 days default)</span>

@@ -157,12 +157,6 @@ function startViewOnceCountdown(callback) {
                         <p style="font-size:0.75rem; margin-top:12px; opacity:0.7;">The secure link is no longer valid.</p>
                     </div>
                 `;
-                const backBtn = document.getElementById('backToUnlockBtn');
-                if (backBtn) {
-                    backBtn.disabled = true;
-                    backBtn.style.opacity = '0.5';
-                    backBtn.style.cursor = 'not-allowed';
-                }
             });
             if (callback) callback();
         }
@@ -283,10 +277,7 @@ function buildContentHTML() {
             <div class="badge-group">${photoBadge}${accessBadge}${viewOnceBadge}</div>
         </div>`;
 
-    if (hasText) {
-        html += `<div class="content-body-text">${linkifyText(text).replace(/\n/g, '<br>')}</div>`;
-    }
-
+    // ── 1. PHOTOS FIRST ──
     if (hasPhotos) {
         currentPhotos = photos;
         html += `<div class="photo-gallery-xdrive" id="photoGalleryGrid">`;
@@ -302,6 +293,15 @@ function buildContentHTML() {
                 </div>`;
         });
         html += `</div>`;
+    }
+
+    // ── 2. NOTE AT THE BOTTOM ──
+    if (hasText) {
+        html += `
+            <div class="content-text-group">
+                <label class="form-label">Note</label>
+                <div class="content-textarea-xdrive">${linkifyText(text).replace(/\n/g, '<br>')}</div>
+            </div>`;
     }
 
     if (!hasText && !hasPhotos) {
@@ -365,40 +365,17 @@ function closePhotoModal() {
     document.body.style.overflow = '';
 }
 
-function resetToUnlock() {
-    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
-    document.getElementById('contentDisplay').innerHTML = '';
-    document.getElementById('contentSection').style.display = 'none';
-    document.getElementById('unlockSection').style.display = 'block';
-    const passwordInput = document.getElementById('passwordInput');
-    if (passwordInput) passwordInput.value = '';
-    const errorDiv = document.getElementById('errorMessage');
-    errorDiv.style.display = 'none'; errorDiv.textContent = '';
-    isContentDisplayed = false; isDestroyed = false;
-    closePhotoModal();
+function showAccessMessage() {
+    const passDiv = document.getElementById('passwordAccessMessage');
 
-    if (linkData && linkData.viewOnce && linkData.isDestroyed) {
-        showError('This link has been destroyed (View Once mode already consumed).', true);
-        document.getElementById('unlockSection').style.display = 'none';
-        document.getElementById('contentSection').style.display = 'block';
-        document.getElementById('contentDisplay').innerHTML = `<div class="destroyed-message"><i class="fa-regular fa-triangle-exclamation"></i><h3>Content Destroyed</h3><p>View Once content already viewed & destroyed.</p></div>`;
-        const backBtn = document.getElementById('backToUnlockBtn');
-        if (backBtn) backBtn.disabled = true;
+    if (linkData.hasPassword) {
+        passDiv.style.display = 'block';
         return;
     }
-    if (linkData) showAccessMessage();
-}
 
-function showAccessMessage() {
-    const openDiv = document.getElementById('openAccessMessage');
-    const passDiv = document.getElementById('passwordAccessMessage');
-    if (linkData.hasPassword) {
-        openDiv.style.display = 'none';
-        passDiv.style.display = 'block';
-    } else {
-        openDiv.style.display = 'block';
-        passDiv.style.display = 'none';
-    }
+    // Open-access link — no gate, display immediately
+    passDiv.style.display = 'none';
+    displayContent();
 }
 
 function isLinkAccessible(data) {
@@ -451,18 +428,6 @@ async function loadLink() {
     }
 }
 
-async function viewOpenContent() {
-    if (isContentDisplayed) return;
-    document.getElementById('loading').style.display = 'block';
-    try {
-        await displayContent();
-    } catch (e) {
-        showError(e.message);
-    } finally {
-        document.getElementById('loading').style.display = 'none';
-    }
-}
-
 // ========== UNLOCK WITH PLAIN TEXT PASSWORD ==========
 async function verifyAndUnlock() {
     if (isContentDisplayed) return;
@@ -506,8 +471,6 @@ function showError(msg, fatal = false) {
     if (fatal) {
         const btn = document.getElementById('unlockBtn');
         if (btn) btn.disabled = true;
-        const viewBtn = document.getElementById('viewOpenContentBtn');
-        if (viewBtn) viewBtn.disabled = true;
     }
     setTimeout(() => { errDiv.style.display = 'none'; }, 5000);
 }
@@ -644,8 +607,6 @@ function setupApkDownload() {
 // Event binding
 document.getElementById('unlockBtn')?.addEventListener('click', verifyAndUnlock);
 document.getElementById('passwordInput')?.addEventListener('keypress', (e) => { if (e.key === 'Enter') verifyAndUnlock(); });
-document.getElementById('viewOpenContentBtn')?.addEventListener('click', viewOpenContent);
-document.getElementById('backToUnlockBtn')?.addEventListener('click', resetToUnlock);
 document.getElementById('shareLinkBtn')?.addEventListener('click', shareCurrentLink);
 
 // Initialize

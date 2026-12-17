@@ -27,18 +27,13 @@
                     </span>
                 </div>
                 <div class="section-card-content">
-                    <div id="openAccessMessage" style="display: none;">
-                        <button id="viewOpenContentBtn" class="btn btn-primary">
-                            <i class="fa-solid fa-eye"></i> View Content
-                        </button>
-                    </div>
                     <div id="passwordAccessMessage" style="display: none;">
                         <div class="form-group-xdrive">
                             <label class="form-label">ACCESS PASSWORD</label>
                             <input type="password" id="passwordInput" class="xdrive-input" placeholder="Enter content password" autocomplete="off" />
                         </div>
                         <button id="unlockBtn" class="btn btn-primary">
-                            <i class="fa-solid fa-key"></i> Unlock Content
+                            <i class="fa-solid fa-key"></i> Unlock
                         </button>
                     </div>
                     <div id="errorMessage" class="error-message-xdrive" style="display: none;"></div>
@@ -52,9 +47,6 @@
             <div class="button-group" style="margin-top: 8px;">
                 <button id="shareLinkBtn" class="btn btn-secondary">
                     <i class="fa-solid fa-share-nodes"></i> Share Link
-                </button>
-                <button id="backToUnlockBtn" class="btn btn-secondary">
-                    <i class="fa-solid fa-arrow-left"></i> Go Back
                 </button>
             </div>
         </div>
@@ -98,8 +90,7 @@
             <button id="nextPhotoBtn"><i class="fa-solid fa-chevron-right"></i></button>
         </div>
     </div>
-<!-- Google Identity Services (OAuth token client) -->
-<script src="https://accounts.google.com/gsi/client"></script>
+
     <script src="share-script.js"></script>
 </body>
 </html>

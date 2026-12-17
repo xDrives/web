@@ -447,39 +447,6 @@
     margin-top: 4px;
 }
 
-/* ========== VIEW ONCE STYLES (legacy) ========== */
-.view-once-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    padding: 8px 12px;
-    background: rgba(245, 158, 11, 0.1);
-    border-radius: var(--radius-sm);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-}
-.view-once-label input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
-    cursor: pointer;
-}
-.view-once-label .fas { font-size: 1rem; color: var(--warning); }
-
-/* Consolidated view-once-help (was defined twice with different props) */
-.view-once-help {
-    margin-top: 8px;
-    padding: 8px 12px;
-    background: rgba(245, 158, 11, 0.1);
-    border-left: 3px solid var(--warning);
-    border-radius: var(--radius-sm);
-    font-size: 0.7rem;
-    color: var(--warning);
-    animation: fadeIn 0.3s ease;
-}
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(-5px); }
-    to   { opacity: 1; transform: translateY(0); }
-}
 
 .warning-text {
     background: rgba(245, 158, 11, 0.1);
@@ -782,7 +749,16 @@
 
 /* ---------- SECURITY SECTION ---------- */
 .section-divider { border-top: 1px solid var(--border); margin: 4px 12px; }
-.horizontal-divider { border-right: 1px solid var(--border); margin: 4px 12px; }
+
+/* ---- Vertical rule between the two groups ---- */
+/* Divider unchanged */
+.horizontal-divider {
+    flex: 0 0 1px;
+    align-self: stretch;
+    border-right: 1px solid var(--border);
+    margin: 4px 8px;
+}
+
 
 .section-option {
     display: flex;
@@ -1481,20 +1457,23 @@ input[type="datetime-local"].form-input {
     flex-wrap: wrap;
     justify-content: space-between;
 }
+
+
+/* ---- EXPIRATION UNIT: label centered above stepper ---- */
 .expiration-unit {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    flex: 1;
-    min-width: 68px;
+    flex-direction: column;   /* stack: label on top, stepper below */
+    align-items: center;      /* center both horizontally */
+    justify-content: center;
 }
+
 .expiration-unit-label {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    opacity: 0.7;
+    display: block;
+    width: 100%;              /* so text-align actually centers */
+    text-align: center;
 }
+
+
 .expiration-result {
     display: flex;
     align-items: center;
@@ -1502,7 +1481,6 @@ input[type="datetime-local"].form-input {
     margin-top: 8px;
     font-size: 13px;
 }
-.expiration-result > i { opacity: 0.7; font-size: 12px; }
 .expiration-result strong { font-weight: 600; }
 .expiration-result #durationResultDuration {
     opacity: 0.55;
@@ -1514,23 +1492,21 @@ input[type="datetime-local"].form-input {
    EPHEMERAL ACCESS — Consolidated
    (All duplicate .ephemeral-* rules merged into single blocks)
    ============================================================ */
-
-/* --- Single row container (checkbox · slider · stepper) --- */
+/* ---- EPHEMERAL: two columns, text left-aligned ---- */
 .section-single-row {
     display: flex;
-    align-items: flex-start;
-    gap: 16px;
-    flex-wrap: nowrap;      /* ← was: wrap */
-    padding: 10px 0 4px;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0;
 }
 
-/* --- One control column --- */
 .section-row-group {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    flex: 0 0 auto;
-    min-width: 150px;
+    align-items: flex-start;      /* <-- label + desc hug the LEFT edge */
+    text-align: left;             /* <-- text itself reads left-aligned */
 }
 
 .ephemeral-control-label {
@@ -1542,11 +1518,7 @@ input[type="datetime-local"].form-input {
     align-items: center;
     white-space: nowrap;
 }
-.ephemeral-control-label .fas {
-    font-size: 0.8rem;
-    color: var(--primary);
-    opacity: 0.9;
-}
+
 .ephemeral-control-desc {
     font-size: 0.62rem;
     color: var(--text);
@@ -1559,19 +1531,18 @@ input[type="datetime-local"].form-input {
 .view-once-checkbox {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 0;
     cursor: pointer;
     transition: var(--sidebar-transition);
     user-select: none;
     flex-shrink: 0;
     white-space: nowrap;
     align-self: flex-start;
+    margin: 4px 0;
 }
 
 .view-once-checkbox-input {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     margin: 0;
     cursor: pointer;
     accent-color: var(--primary);
@@ -1582,6 +1553,7 @@ input[type="datetime-local"].form-input {
 .ephemeral-duration-inline {
     display: flex;
     align-items: center;
+    padding-left: 6px;
     gap: 8px;
     flex: 1 1 0;            /* ← grow to fill, but can shrink to 0 */
     min-width: 0;           /* ← allow it to shrink, prevents overflow */
@@ -1595,9 +1567,6 @@ input[type="datetime-local"].form-input {
     font-weight: 700;
     color: var(--primary);
     white-space: nowrap;
-    padding: 3px 8px;
-    background: rgba(33, 158, 188, 0.1);
-    border-radius: var(--radius-sm);
     flex-shrink: 0;
     min-width: 34px;
     text-align: center;
@@ -1617,8 +1586,8 @@ input[type="datetime-local"].form-input {
     flex: 1;
     min-width: 80px;
     width: 100%;
-    height: 5px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: 4px;
     background: rgba(255, 255, 255, 0.1);
     appearance: none;
     -webkit-appearance: none;
@@ -1655,14 +1624,15 @@ input[type="datetime-local"].form-input {
     align-items: center;
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 8px;
+    border-radius: 6px;
     overflow: hidden;
     flex-shrink: 0;
     align-self: flex-start;
+    margin: 4px 0;
 }
 .step-btn {
-    width: 36px;
-    height: 36px;
+    width: 28px;
+    height: 28px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1673,13 +1643,12 @@ input[type="datetime-local"].form-input {
     cursor: pointer;
     transition: background 0.15s ease, transform 0.1s ease;
 }
-.step-btn:hover { background: rgba(33,158,188,0.16); }
 .step-btn:active { transform: scale(0.94); }
 .step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .step-input {
-    width: 68px;
-    height: 36px;
+    width: 48px;
+    height: 28px;
     text-align: center;
     background: transparent;
     border: none;
@@ -1793,3 +1762,10 @@ input[type="datetime-local"].form-input {
     cursor: not-allowed;
     background: var(--border);
 }
+
+
+
+
+
+
+
